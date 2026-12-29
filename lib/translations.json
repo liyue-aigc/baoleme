@@ -433,5 +433,19 @@
   "{0} 条待核实，已在列表显示": ["{0} unverified items shown","未確認の {0} 件も表示中","미확인 {0}건도 목록에 표시 중"],
   "这些内容已在列表显示。点开可查看原文，或补全缺失的数据。": ["These posts are already in the list. Open one to read it or fetch missing data.","これらの投稿は一覧にも表示しています。開くと原文を読み、不足データを取得できます。","이미 목록에 표시된 콘텐츠입니다. 항목을 열어 원문을 읽거나 누락된 데이터를 가져올 수 있습니다."],
   "默认 1 至 10,000 粉，播放量或浏览量至少为粉丝数的 10 倍。粉丝为零或缺少关键数据时，倍数显示 N/A，内容保留在列表中，单列为待核实。": ["Defaults are 1–10,000 followers and at least 10 views per follower. Posts with zero followers or missing data stay visible with an N/A ratio and count separately as unverified.","初期条件はフォロワー1〜10,000人、再生・閲覧数がフォロワー数の10倍以上です。フォロワー0人またはデータ不足の場合も一覧に表示し、倍率は N/A、件数は未確認として扱います。","기본 조건은 팔로워 1~10,000명, 조회 수가 팔로워 수의 10배 이상입니다. 팔로워가 0명이거나 데이터가 부족하면 배수는 N/A로 표시하고 목록에는 미확인 항목으로 남깁니다."],
-  "每小时检查当前平台和关注词。全部平台会更新 TikTok、YouTube 和 Reddit，自动更新不会付费。": ["Checks the selected platform and keywords hourly. All platforms covers TikTok, YouTube and Reddit. Auto-refresh never spends money.","選択中のプラットフォームとキーワードを毎時確認します。すべてを選ぶと TikTok、YouTube、Reddit が対象です。自動更新は無料です。","선택한 플랫폼과 키워드를 매시간 확인합니다. 전체 선택 시 TikTok, YouTube, Reddit이 대상이며 자동 업데이트는 무료입니다."]
+  "每小时检查当前平台和关注词。全部平台会更新 TikTok、YouTube 和 Reddit，自动更新不会付费。": ["Checks the selected platform and keywords hourly. All platforms covers TikTok, YouTube and Reddit. Auto-refresh never spends money.","選択中のプラットフォームとキーワードを毎時確認します。すべてを選ぶと TikTok、YouTube、Reddit が対象です。自動更新は無料です。","선택한 플랫폼과 키워드를 매시간 확인합니다. 전체 선택 시 TikTok, YouTube, Reddit이 대상이며 자동 업데이트는 무료입니다."],
+  "仅粉丝超限 {0}": ["Over follower limit only {0}","フォロワー超過のみ {0}","팔로워 초과만 {0}건"],
+  "仅倍数不足 {0}": ["Low ratio only {0}","倍率不足のみ {0}","배수 미달만 {0}건"],
+  "两项均不符 {0}": ["Both {0}","両方に該当 {0}","두 조건 모두 미달 {0}건"],
+  "全部 {0} 条未达标，已列出原始结果": ["No matches. Showing all {0} results.","該当なしのため、全 {0} 件を表示しています","조건에 맞는 항목이 없어 전체 {0}건을 표시합니다"],
+  "正在查看 {0} 条未达标内容": ["Showing {0} filtered-out posts","条件外の {0} 件を表示中","조건에서 제외된 {0}건 표시 중"],
+  "共 {0} 条，{1} 条未达标": ["{0} results · {1} filtered out","全 {0} 件中 {1} 件が条件外","전체 {0}건 중 {1}건 제외"],
+  "粉丝数已知 {0}/{1}": ["Follower counts available {0}/{1}","フォロワー数取得済み {0}/{1}","팔로워 수 확인 {0}/{1}"],
+  "返回筛选结果": ["Back to results","絞り込み結果に戻る","필터 결과로 돌아가기"],
+  "查看未达标 · 不耗额度": ["Show excluded · No quota used","条件外を表示 · 枠消費なし","제외된 항목 보기 · 한도 차감 없음"],
+  "粉丝 {0} 超过上限 {1}": ["{0} followers, above the {1} limit","フォロワー {0} 人が上限 {1} 人を超過","팔로워 {0}명으로 상한 {1}명 초과"],
+  "爆款倍数低于 {0}×": ["Ratio below {0}×","倍率が {0}× 未満","배수 {0}× 미만"],
+  "未达标内容": ["Filtered-out posts","条件外の投稿","제외된 게시물"],
+  "查看未达标内容": ["Review excluded posts","条件外の投稿を確認","제외된 게시물 확인"],
+  "粉丝超过上限或爆款倍数不足时，可在列表上方查看原始数据和原因。全部未达标时直接显示。查看和调整筛选不消耗额度。": ["Use the control above the list to see posts over the follower limit or below the minimum ratio and why they were excluded. If none qualify, all results are shown. Viewing and adjusting filters use no quota.","一覧上部からフォロワー数の上限を超えた投稿や倍率不足の投稿とその理由を確認できます。全件が条件外の場合は自動的に表示します。表示や絞り込み条件の変更で利用枠は消費されません。","목록 위에서 팔로워 상한을 초과하거나 배수가 부족한 게시물과 제외 사유를 확인할 수 있습니다. 모두 제외되면 전체 결과가 표시됩니다. 확인 및 필터 조정에는 한도가 차감되지 않습니다."]
 }

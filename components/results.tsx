@@ -11,9 +11,15 @@ import {
   Copy,
   FileSearch,
   Info,
+  ListFilter,
+  ArrowLeft,
+  ArrowRight,
   Search,
 } from 'lucide-react';
-import { columns, title, author, compact, relative, times, type Order } from '@/lib/feed';
+import {
+  columns, title, author, compact, relative, times, exclusion,
+  type Order, type Thresholds, type filterFeed,
+} from '@/lib/feed';
 import { metric, missing } from '@/lib/metrics';
 import {
   fmt,
@@ -108,7 +114,63 @@ function Mark({ item: r, action: a, large = false }: { item: Item; action: Actio
     </button>
   );
 }
-function Entry({ r, a }: { r: Item; a: Actions }) {
+export function FilterSummary({
+  total, count, counts, reviewing, toggle, relaxTo, loosen,
+}: {
+  total: number;
+  count: number;
+  counts: ReturnType<typeof filterFeed>['counts'];
+  reviewing: boolean;
+  toggle: () => void;
+  relaxTo: number | null;
+  loosen: (value: number) => void;
+}) {
+  const all = total === count;
+  const breakdown = [
+    counts.fans && tr('仅粉丝超限 {0}', counts.fans),
+    counts.ratio && tr('仅倍数不足 {0}', counts.ratio),
+    counts.both && tr('两项均不符 {0}', counts.both),
+  ].filter(Boolean).join(' · ');
+  return (
+    <div className="filter-summary" data-review={reviewing}>
+      <div className="filter-report">
+        <ListFilter size={16} aria-hidden="true" />
+        <strong role="status">
+          {all ? tr('全部 {0} 条未达标，已列出原始结果', total)
+            : reviewing ? tr('正在查看 {0} 条未达标内容', count)
+            : tr('共 {0} 条，{1} 条未达标', total, count)}
+        </strong>
+        <span>{tr('粉丝数已知 {0}/{1}', counts.known, total)}</span>
+        <span className="filter-breakdown">{breakdown}</span>
+      </div>
+      {!all ? (
+        <button type="button" aria-controls="results" className="filter-toggle" onClick={toggle}>
+          {reviewing ? (
+            <><ArrowLeft size={14} />{tr("返回筛选结果")}</>
+          ) : (
+            <>{tr("查看未达标 · 不耗额度")}<ArrowRight size={14} /></>
+          )}
+        </button>
+      ) : relaxTo != null ? (
+        <button type="button" className="filter-toggle" onClick={() => loosen(relaxTo)}>
+          {tr('放宽到 {0} 倍', relaxTo)}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+function FilterReason({ r, limits }: { r: Item; limits?: Thresholds }) {
+  if (!limits) return null;
+  const reason = exclusion(r, limits);
+  if (!reason) return null;
+  return (
+    <span className="filter-reason">
+      {reason !== 'ratio' && <span>{tr('粉丝 {0} 超过上限 {1}', fmt(r.followers), fmt(limits.cap))}</span>}
+      {reason !== 'fans' && <span>{tr('爆款倍数低于 {0}×', limits.multiple)}</span>}
+    </span>
+  );
+}
+function Entry({ r, a, limits }: { r: Item; a: Actions; limits?: Thresholds }) {
   const snippet =
     !r.thumbnail && r.example?.picture == null && r.title && r.text && r.text !== r.title
       ? r.text.split(/\n|(?<=[。！？])|(?<=[.!?])\s/)[0]
@@ -126,15 +188,16 @@ function Entry({ r, a }: { r: Item; a: Actions }) {
         <strong><PostText text={title(r)} /></strong>
         {snippet && <span className="snippet"><PostText text={snippet} /></span>}
         <Meta r={r} now={a.now} />
+        <FilterReason r={r} limits={limits} />
       </span>
     </button>
   );
 }
-function cell(r: Item, c: Order, now: number) {
+function cell(r: Item, c: Order, now: number, limits?: Thresholds) {
   if (c === 'ratio')
     return (
       <span title={ratioHint(r)} className={missing(r).length ? 'ratio na' : 'ratio'}>
-        {times(r)}
+        {times(r, limits?.multiple)}
       </span>
     );
   if (c === 'time') return relative(r, now);
@@ -144,7 +207,7 @@ function cell(r: Item, c: Order, now: number) {
 function ratioHint(r: Item) {
   return missing(r).length ? missing(r).join('、') : fmt(r.views) + ' ÷ ' + fmt(r.followers);
 }
-function Stats({ r }: { r: Item }) {
+function Stats({ r, limits }: { r: Item; limits?: Thresholds }) {
   if (r.platform === 'reddit')
     return (
       <div className="stats">
@@ -166,12 +229,13 @@ function Stats({ r }: { r: Item }) {
       <span>
         {r.kind === 'video' ? tr("播放") : tr("浏览")} {compact(r.views)}
       </span>
-      <span className={missing(r).length ? 'ratio na' : 'ratio'}>{times(r)}</span>
+      <span className={missing(r).length ? 'ratio na' : 'ratio'}>{times(r, limits?.multiple)}</span>
     </div>
   );
 }
 export function Results({
   list,
+  limits,
   a,
   rd,
   notes,
@@ -181,6 +245,7 @@ export function Results({
   sort,
 }: {
   list: Item[];
+  limits?: Thresholds;
   a: Actions;
   rd: boolean;
   notes: boolean;
@@ -196,7 +261,7 @@ export function Results({
       : ['fans', 'views', 'likes', 'ratio'];
   const mixed = !rd && list.some((r) => r.platform === 'reddit' || (r.platform === 'xhs' && !notes));
   return (
-    <div className={mixed ? 'mixed' : ''}>
+    <div className={mixed ? 'mixed' : ''} data-excluded={!!limits}>
       {!cards && !mixed && (
         <div className="table-wrap">
           <table className={rd ? 'community' : ''}>
@@ -234,11 +299,11 @@ export function Results({
                   }}
                 >
                   <td className="c-title">
-                    <Entry r={r} a={a} />
+                    <Entry r={r} a={a} limits={limits} />
                   </td>
                   {cols.map((c) => (
                     <td key={c} className={'c-' + c}>
-                      {cell(r, c, a.now)}
+                      {cell(r, c, a.now, limits)}
                     </td>
                   ))}
                   <td className="c-mark">
@@ -261,8 +326,8 @@ export function Results({
               a.open(r);
             }}
           >
-            <Entry r={r} a={a} />
-            <Stats r={r} />
+            <Entry r={r} a={a} limits={limits} />
+            <Stats r={r} limits={limits} />
             <Mark item={r} action={a} />
           </article>
         ))}
@@ -276,15 +341,11 @@ export function Empty({
   info,
   cta,
   act,
-  relax,
-  loosen,
 }: {
   title: string;
   info: string;
   cta?: string;
   act: () => void;
-  relax?: number | null;
-  loosen: (n: number) => void;
 }) {
   return (
     <div className="empty">
@@ -295,11 +356,6 @@ export function Empty({
         {cta && (
           <button className="btn" onClick={act}>
             {cta}
-          </button>
-        )}
-        {relax != null && (
-          <button className="btn plain" onClick={() => loosen(relax)}>
-            {tr('放宽到 {0} 倍', relax)}
           </button>
         )}
       </div>
@@ -350,6 +406,7 @@ export function Footer({ count, missing, help }: { count: number; missing: () =>
 export function Details({
   r,
   items,
+  limits,
   a,
   close,
   act,
@@ -359,6 +416,7 @@ export function Details({
 }: {
   r: Item;
   items: Item[];
+  limits?: Thresholds;
   a: Actions;
   close: () => void;
   act: (s: RequestSpec) => void;
@@ -507,6 +565,7 @@ export function Details({
           <Meta r={r} now={a.now} />
         </div>
       </div>
+      <FilterReason r={r} limits={limits} />
       {r.example ? (
         <p className="hint">{tr("离线原型示例 · 非真实抓取")}</p>
       ) : (
@@ -587,7 +646,7 @@ export function Details({
       <div className="section metrics">
         <div className="line">
           <h3>{reddit ? tr("社区讨论") : tr("传播表现")}</h3>
-          {!reddit && !xhs && <b className={missing(r).length ? 'ratio na' : 'ratio'}>{times(r)}</b>}
+          {!reddit && !xhs && <b className={missing(r).length ? 'ratio na' : 'ratio'}>{times(r, limits?.multiple)}</b>}
         </div>
         <div className="metrics-list">
           {num.map(([k, n]) => (
@@ -604,7 +663,7 @@ export function Details({
               ? tr("笔记接口没有浏览量，点赞和收藏单独统计。")
               : missing(r).length
                 ? missing(r).join('、')
-                : ratioHint(r) + ' = ' + times(r)}
+                : ratioHint(r) + ' ≈ ' + times(r, limits?.multiple)}
           {m.rate != null && tr(" · 互动率 ") + (m.rate * 100).toFixed(2) + '%'}
         </p>
         {r.baseline && (

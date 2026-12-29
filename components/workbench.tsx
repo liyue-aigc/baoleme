@@ -48,7 +48,7 @@ import {
   Spinner,
   type SearchJob,
 } from './panels';
-import { Details, Footer, Results, Incomplete, Empty } from './results';
+import { Details, Footer, Results, Incomplete, Empty, FilterSummary } from './results';
 
 type Panel = 'key' | 'usage' | 'archive' | 'add' | 'missing' | 'rules' | 'search' | null;
 type Task = { requests: RequestSpec[]; row?: Item; previous?: Entry };
@@ -303,10 +303,18 @@ export default function Workbench() {
     () => (page === 'stars' ? stars : demo ? (page === 'paid' ? [] : preview) : combine(chosen)),
     [stars, chosen, page, demo, preview],
   );
-  const { pool, incomplete, list, strict, notes, rd } = useMemo(
+  const [reviewExcluded, setReviewExcluded] = useState(false);
+  const { pool, incomplete, list, excluded, counts, strict, notes, rd } = useMemo(
     () => filterFeed(rows, { page, site, topic, query, cap, multiple, order, dir }),
     [rows, page, site, topic, query, cap, multiple, order, dir],
   );
+  const hasExcluded = excluded.length > 0;
+  // Never show an empty table for a successful scan just because every row failed the filters.
+  const reviewing = hasExcluded && (reviewExcluded || list.length === 0);
+  const displayed = reviewing ? excluded : list;
+  useLayoutEffect(() => {
+    setReviewExcluded(false);
+  }, [scope, site, page, day, archive, query, topic, cap, multiple, hasExcluded]);
   const last = chosen.find((s) => s.kind === 'free' && page === 'home' && site === 'all') || chosen[0];
   const at = last
     ? (last.updatedAt ?? (last.calls ? last.at : Math.max(0, ...last.items.map((r) => r.fetchedAt))))
@@ -394,6 +402,7 @@ export default function Workbench() {
     stop(false);
     say('');
     if (!automatic) {
+      setReviewExcluded(false);
       open(null);
       if (index) {
         choosePage('home');
@@ -554,6 +563,7 @@ export default function Workbench() {
           const copy = { ...record, keywords: [...record.keywords] };
           await saveScan(copy);
           updateScan(copy);
+          setReviewExcluded(false);
           const continuation = isSocialPaid(s.job);
           const newPage = p === 'reddit' ? 'reddit' : continuation || record.kind === 'free' ? 'home' : 'paid';
           choosePage(newPage);
@@ -628,8 +638,7 @@ export default function Workbench() {
   const action = () => (extension ? launch(nextJob) : void startFree(site === 'x'));
   const hint = page === 'stars' ? tr(" 条收藏") : rd ? tr(" 条社区热帖") : notes ? tr(" 篇笔记") : tr(" 条低粉爆款");
   const heading = page === 'home' ? (historical ? tr("历史爆款") : tr("今日爆款")) : pageNames[page];
-  const relaxTo = strict ? relax(pool, cap, multiple) : null;
-  const strictEmpty = strict && pool.length > 0;
+  const relaxTo = hasExcluded && !list.length ? relax(pool, cap, multiple) : null;
   const delay = Math.max(0, Math.ceil((usage.until - now) / 1000));
   const mention = notes
     ? tr("笔记按点赞、收藏、评论查看。接口未提供浏览量，不计算爆款倍数。")
@@ -641,15 +650,13 @@ export default function Workbench() {
   const emptyTitle =
     page === 'stars' && !stars.length
       ? tr("还没有收藏选题")
-      : strictEmpty
-        ? tr("没有符合条件的内容")
-        : query || topic
-          ? tr("没有找到相关内容")
-          : archive || day
-            ? tr("该归档没有对应内容")
-            : extension
-              ? notes ? tr("还没有小红书笔记") : site === 'douyin' ? tr("还没有抖音榜单") : tr("还没有扩展搜索结果")
-              : tr("还没有抓取结果");
+      : query || topic
+        ? tr("没有找到相关内容")
+        : archive || day
+          ? tr("该归档没有对应内容")
+          : extension
+            ? notes ? tr("还没有小红书笔记") : site === 'douyin' ? tr("还没有抖音榜单") : tr("还没有扩展搜索结果")
+            : tr("还没有抓取结果");
   function reset() {
     search('');
     follow('');
@@ -706,7 +713,7 @@ export default function Workbench() {
                 )}
                 <i />
                 <span>
-                  {strict && incomplete.length
+                  {strict && (incomplete.length || hasExcluded)
                     ? tr('{0} 条达标 · {1} 条待核实', list.length - incomplete.length, incomplete.length)
                     : list.length + hint}
                 </span>
@@ -816,15 +823,27 @@ export default function Workbench() {
               </button>
             </div>
           )}
-          {!!list.length && <TranslationControls />}
-          <section id="results" aria-label={tr("内容列表")}>
+          {loaded && hasExcluded && (
+            <FilterSummary
+              total={pool.length}
+              count={excluded.length}
+              counts={counts}
+              reviewing={reviewing}
+              toggle={() => setReviewExcluded(!reviewing)}
+              relaxTo={relaxTo}
+              loosen={(n) => setFilter({ multiple: n })}
+            />
+          )}
+          {!!displayed.length && <TranslationControls />}
+          <section id="results" aria-label={reviewing ? tr("未达标内容") : tr("内容列表")}>
             {!loaded ? (
               <div className="empty">
                 <Spinner /> {tr("正在读取本地内容")}
               </div>
-            ) : list.length ? (
+            ) : displayed.length ? (
               <Results
-                list={list}
+                list={displayed}
+                limits={reviewing ? filters : undefined}
                 a={a}
                 rd={rd}
                 notes={notes}
@@ -837,25 +856,22 @@ export default function Workbench() {
               <Empty
                 title={progress ? tr("正在更新榜单") : emptyTitle}
                 info={
-                  strictEmpty
-                    ? tr('当前筛选为 1 至 {0} 粉，播放或浏览至少为粉丝数的 {1} 倍。', compactCap(cap), multiple) +
-                      (incomplete.length ? tr('有 {0} 条数据不全。', incomplete.length) : '')
-                    : page === 'stars'
-                      ? tr("点击内容旁的收藏图标，就能在这里找到。")
-                      : query || topic
-                        ? tr("试试其他关键词或清除当前筛选。")
-                        : archive || day
-                          ? tr("切换日期或回到最近一次更新。")
-                          : extension
-                            ? tr("这里仅展示已保存的结果。先核对实时报价，确认后才会执行。")
-                            : demo
-                              ? tr("连接 Monid 后即可更新真实内容。")
-                              : tr("关注关键词后更新，数据保存在本机。")
+                  page === 'stars'
+                    ? tr("点击内容旁的收藏图标，就能在这里找到。")
+                    : query || topic
+                      ? tr("试试其他关键词或清除当前筛选。")
+                      : archive || day
+                        ? tr("切换日期或回到最近一次更新。")
+                        : extension
+                          ? tr("这里仅展示已保存的结果。先核对实时报价，确认后才会执行。")
+                          : demo
+                            ? tr("连接 Monid 后即可更新真实内容。")
+                            : tr("关注关键词后更新，数据保存在本机。")
                 }
                 cta={
                   progress
                     ? undefined
-                    : strictEmpty || query || topic
+                    : query || topic
                       ? tr("恢复默认筛选")
                       : page === 'stars'
                         ? tr("浏览今日爆款")
@@ -870,7 +886,7 @@ export default function Workbench() {
                                 : tr("添加关键词")
                 }
                 act={
-                  strictEmpty || query || topic
+                  query || topic
                     ? reset
                     : page === 'stars'
                       ? () => nav('home')
@@ -878,13 +894,11 @@ export default function Workbench() {
                         ? () => see('')
                         : action
                 }
-                relax={relaxTo}
-                loosen={(n) => setFilter({ multiple: n })}
               />
             )}
           </section>
           {strict && (
-            <Footer count={incomplete.length} missing={() => open('missing')} help={() => open('rules')} />
+            <Footer count={reviewing ? 0 : incomplete.length} missing={() => open('missing')} help={() => open('rules')} />
           )}
         </div>
       </main>
@@ -938,6 +952,10 @@ export default function Workbench() {
             </p>
           </div>
           <div className="rule">
+            <strong>{tr("查看未达标内容")}</strong>
+            <p>{tr("粉丝超过上限或爆款倍数不足时，可在列表上方查看原始数据和原因。全部未达标时直接显示。查看和调整筛选不消耗额度。")}</p>
+          </div>
+          <div className="rule">
             <strong>{tr("不同平台的统计口径有差异")}</strong>
             <p>
               {tr("Reddit 按社区得分和评论单列。小红书笔记只看已公开的互动数据。历史基线和互动率可在详情查看，均不替代浏览量。")}
@@ -965,7 +983,8 @@ export default function Workbench() {
       {row && (
         <Details
           r={row}
-          items={fromMissing ? incomplete : list}
+          items={fromMissing ? incomplete : displayed}
+          limits={strict ? filters : undefined}
           a={{ ...a, open: (r) => showRow(r, fromMissing) }}
           close={() => {
             inspect(null);
@@ -1001,4 +1020,3 @@ export default function Workbench() {
     </ReadingLanguage>
   );
 }
-const compactCap = (n: number) => n.toLocaleString('en-US');

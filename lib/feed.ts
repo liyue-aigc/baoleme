@@ -41,7 +41,15 @@ export function compact(n?: number | null) {
     notation: Math.abs(n) >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 1,
   }).format(n);
 }
-export const times = (r: Item) => (ratio(r) === null ? 'N/A' : ratio(r)!.toFixed(1) + '×');
+export function times(r: Item, minimum?: number) {
+  const value = ratio(r);
+  if (value === null) return 'N/A';
+  // The actual ratio can fall just below a threshold and round up to it.
+  if (minimum != null && value < minimum && Number(value.toFixed(1)) >= minimum)
+    return '<' + minimum + '×';
+  if (value > 0 && value < 0.05) return value < 0.01 ? '<0.01×' : value.toFixed(2) + '×';
+  return value.toFixed(1) + '×';
+}
 export function relative(r: Item, now: number) {
   const mins = r.example?.age ?? (r.postedAt ? Math.floor((now - Date.parse(r.postedAt)) / 60000) : null);
   if (mins === null || !Number.isFinite(mins)) return tr("时间未知");
@@ -91,6 +99,17 @@ export function combine(scans: Scan[]) {
   }
   return [...map.values()];
 }
+export type Thresholds = Pick<Selection, 'cap' | 'multiple'>;
+export function exclusion(r: Item, limits: Thresholds) {
+  const over = r.followers != null && r.followers > limits.cap;
+  const value = ratio(r);
+  const below = value !== null && value < limits.multiple;
+  if (over && below) return 'both';
+  if (over) return 'fans';
+  if (below) return 'ratio';
+  return null;
+}
+
 export function filterFeed(rows: Item[], s: Selection) {
   const rd = s.page === 'reddit' || s.site === 'reddit';
   const notes = s.site === 'xhs';
@@ -108,13 +127,18 @@ export function filterFeed(rows: Item[], s: Selection) {
       match(r, s.query) &&
       match(r, s.topic),
   );
-  // Apply known limits, but keep rows whose eligibility cannot be calculated.
-  const list = pool.filter((r) => {
-    if (!strict) return true;
-    if (r.followers != null && r.followers > s.cap) return false;
-    const multiple = ratio(r);
-    return multiple === null || multiple >= s.multiple;
-  });
+  // Only divide the current platform and keyword matches. Sorting either group
+  // must not pull a different platform, date or search term into the results.
+  const list: Item[] = [], excluded: Item[] = [];
+  const counts = { fans: 0, ratio: 0, both: 0, known: 0 };
+  for (const r of pool) {
+    if (r.followers != null) counts.known++;
+    const reason = strict ? exclusion(r, s) : null;
+    if (reason) {
+      counts[reason]++;
+      excluded.push(r);
+    } else list.push(r);
+  }
   const value = (r: Item) => {
     switch (s.order) {
       case 'time':
@@ -136,16 +160,18 @@ export function filterFeed(rows: Item[], s: Selection) {
         return null;
     }
   };
+  const compare = (a: Item, b: Item) => {
+    const x = value(a), y = value(b);
+    return x === null ? (y === null ? 0 : 1) : y === null ? -1 : s.dir * (x - y);
+  };
   if (s.order === 'saved') {
     if (s.dir === 1) list.reverse();
-  } else
-    list.sort((a, b) => {
-      const x = value(a),
-        y = value(b);
-      return x === null ? (y === null ? 0 : 1) : y === null ? -1 : s.dir * (x - y);
-    });
+  } else {
+    list.sort(compare);
+    excluded.sort(compare);
+  }
   const incomplete = strict ? list.filter((r) => missing(r).length > 0) : [];
-  return { pool, incomplete, list, strict, rd, notes };
+  return { pool, incomplete, list, excluded, counts, strict, rd, notes };
 }
 // These are the supplied prototype records. They never share storage, timestamps or requests with live data.
 type Example = {

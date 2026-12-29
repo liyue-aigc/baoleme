@@ -41,6 +41,32 @@ def main():
         assert page.locator("tbody tr").count()==14
         assert page.evaluate("[...document.querySelectorAll('tbody tr')].filter(el=>el.getBoundingClientRect().bottom<=innerHeight).length")>=6
         assert "128.0" in css("tbody .ratio").inner_text()
+        # Both limits can fail on the same post. Review does not modify filters or request data.
+        report = css(".filter-summary").inner_text()
+        assert "共 19 条，5 条未达标" in report and "粉丝数已知 18/19" in report
+        assert all(x in report for x in ("仅粉丝超限 2","仅倍数不足 2","两项均不符 1"))
+        click("查看未达标 · 不耗额度")
+        assert page.locator("tbody tr").count()==5
+        assert page.locator("tbody .filter-reason").count()==5
+        both=css("tbody tr[data-row='tiktok:preview-13']")
+        assert "粉丝 132,900 超过上限 10,000" in both.inner_text()
+        assert "爆款倍数低于 10×" in both.inner_text()
+        both.locator(".entry").click()
+        assert page.locator("#sheet .filter-reason > span").count()==2
+        tab("下一条")
+        assert page.locator("#sheet .filter-reason > span").count()==1
+        page.keyboard.press("Escape")
+        tab("卡片视图")
+        assert page.locator(".cards article .filter-reason").count()==5
+        tab("列表视图")
+        click("返回筛选结果")
+        assert page.locator("tbody tr").count()==14 and not runs
+        css("#search").fill("agent_notes")
+        assert "全部 1 条未达标" in css(".filter-summary").inner_text()
+        assert page.locator("tbody tr").count()==1
+        assert "爆款倍数低于" in css("tbody .filter-reason").inner_text()
+        css("#search").fill("")
+        assert page.locator("tbody tr").count()==14
         css("tbody .mark").click()
         css("tbody .entry").click()
         tab("下一条")
@@ -70,6 +96,10 @@ def main():
         for w in (375,414):
             page.set_viewport_size({"width":w,"height":820})
             assert page.evaluate("document.documentElement.scrollWidth===innerWidth")
+            click("查看未达标 · 不耗额度")
+            assert page.locator(".mobile-rows .filter-reason").count()==5
+            assert page.evaluate("document.documentElement.scrollWidth===innerWidth")
+            click("返回筛选结果")
             css(".mobile-rows .entry").click()
             page.wait_for_timeout(300)
             assert page.evaluate("document.querySelector('dialog').getBoundingClientRect().width===innerWidth")

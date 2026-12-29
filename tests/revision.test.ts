@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkedFree, quoteFromInspect, paidInput, approve, parseSpec, run } from '../lib/monid/client';
 import { cover, normalize } from '../lib/monid/normalizers';
-import { combine, compact, times, filterFeed, homeDefaults, type Selection } from '../lib/feed';
+import { combine, compact, times, exclusion, filterFeed, homeDefaults, type Selection } from '../lib/feed';
 import { budget } from '../lib/quota';
 import { ratio, missing, relax } from '../lib/metrics';
 import { breakdown } from '../lib/hooks/analyzer';
@@ -69,6 +69,46 @@ test('粉丝未知、为零或缺播放直接展示，倍数为 N/A，不借用�
   }
   assert.equal(relax(result.pool, 1000, 50), 39);
   assert.ok(result.incomplete.every((r) => ratio(r) === null && missing(r).length));
+});
+test('筛选说明统计互斥，同一条只计一次，未知数据不判为倍数不足', () => {
+  const data = [
+    sample(10000, 100000, 'hit'), sample(10001, 200020, 'fans'),
+    sample(10000, 99999, 'ratio'), sample(10700, 80828, 'both'),
+    sample(null, 0, 'pending'), sample(15000, null, 'over-no-views'),
+  ];
+  const result = filterFeed(data, settings);
+  assert.deepEqual(result.counts, { fans: 2, ratio: 1, both: 1, known: 5 });
+  assert.deepEqual(result.excluded.map(r => r.id), ['fans', 'ratio', 'both', 'over-no-views']);
+  assert.deepEqual(result.list.map(r => r.id), ['hit', 'pending']);
+  assert.equal(result.incomplete.length, 1);
+  assert.equal(result.list.length + result.excluded.length, data.length);
+  assert.equal(exclusion(data[3], settings), 'both');
+  assert.equal(exclusion(data[5], settings), 'fans');
+  assert.equal(times(data[2], 10), '<10×');
+  assert.equal(times(data[3], 10), '7.6×');
+  const wide = filterFeed(data, { ...settings, cap: 50000, multiple: 3 });
+  assert.equal(wide.excluded.length, 0);
+  assert.equal(wide.list.length, data.length);
+});
+test('未达标列表仅限当前平台、关键词和关注词，收藏、社区及小红书不应用粉播比', () => {
+  const data = [
+    { ...sample(20000, 500, 'a'), title: 'demo one', keyword: 'photo' },
+    { ...sample(40000, 700, 'b'), title: 'demo one', keyword: 'photo' },
+    { ...sample(30000, 100, 'c'), title: 'demo two', keyword: 'photo' },
+    { ...sample(30000, 100, 'd'), title: 'demo one', keyword: 'game' },
+    { ...sample(30000, 100, 'e'), platform: 'tiktok' as const, title: 'demo one', keyword: 'photo' },
+  ];
+  const filtered = filterFeed(data, { ...settings, site:'youtube', topic:'photo', query:'one', order:'fans' });
+  assert.deepEqual(filtered.excluded.map(r => r.id), ['b', 'a']);
+  assert.equal(filtered.pool.length, 2);
+  assert.equal(filtered.list.length, 0);
+  assert.equal(filterFeed(data, { ...settings, page:'stars' }).excluded.length, 0);
+  for (const platform of ['reddit', 'xhs'] as const) {
+    const other = filterFeed([{ ...data[0], platform }], { ...settings,
+      page:platform === 'reddit' ? 'reddit' : 'home', site:platform });
+    assert.equal(other.excluded.length, 0);
+    assert.equal(other.list.length, 1);
+  }
 });
 test('平台加内容 ID 唯一，合并命中关键词，不丢已缓存字幕', () => {
   const s: Scan = {

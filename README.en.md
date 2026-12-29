@@ -48,6 +48,8 @@ Suppose you're making a video about AI filmmaking. Click **+** next to **Keyword
 - Press `/` to focus search. Typing filters local results. Click **Free scan** to fetch that phrase. An empty box uses the selected keyword or all followed keywords.
 - Defaults are **Followers ≤ 10K** and **Ratio ≥ 10×**. If the follower count is zero or a metric is missing, the post stays visible with an `N/A` ratio and counts separately as unverified. Known limits still apply.
 
+Click **Show excluded · No quota used** above the list to see which posts went over the follower limit, fell below the minimum ratio, or missed both. Each post has its own explanation. If none qualify, all appear automatically. **Back to results** restores your view. This also works on saved scans without fetching again. [View the excluded posts list (offline demo)](./docs/guide/en-excluded.png)
+
 ### 3. Read the opening and follow-up
 
 The first demo video has 238,080 views and 1,860 followers. Dividing views by followers gives **128.0×**. Open the row. The hook promises a martial arts film from a single painting. Try writing your own opening as an outcome plus a constraint, followed by a visible first step.
