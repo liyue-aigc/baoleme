@@ -1,0 +1,2433 @@
+{
+  "capturedOn": "2026-12-29",
+  "use": "Phase 0 evidence only. Never use these prices to authorize payment. Only field names and observed data types are recorded. A null sample is not a declaration that the field is always null.",
+  "free": [
+    {
+      "provider": "sft",
+      "endpoint": "/free/reddit/comments",
+      "input": {
+        "body": {
+          "required": [
+            "post"
+          ],
+          "fields": {
+            "post": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 500
+            },
+            "limit": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 25
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "phase 0 HTTP",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "postId": "observed",
+          "comments": [
+            {
+              "id": "observed",
+              "author": "observed",
+              "text": "observed",
+              "likes": "observed",
+              "replies": "observed",
+              "postedAt": "observed",
+              "parentId": "observed",
+              "depth": "observed"
+            }
+          ]
+        },
+        "alsoObserved": {
+          "outcome": "FAILED",
+          "status": "COMPLETED",
+          "http": 404,
+          "costUSD": 0
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/reddit/post",
+      "input": {
+        "body": {
+          "required": [
+            "post"
+          ],
+          "fields": {
+            "post": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 500
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "phase 0",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "id": "string",
+          "url": "string",
+          "author": {
+            "handle": "observed"
+          },
+          "title": "string",
+          "subreddit": "string",
+          "text": "string",
+          "likes": "number",
+          "comments": "number",
+          "postedAt": "ISO timestamp",
+          "thumbnailUrl": "null",
+          "upvoteRatio": "number"
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/reddit/search",
+      "input": {
+        "body": {
+          "required": [
+            "query"
+          ],
+          "fields": {
+            "query": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "sort": {
+              "default": "relevance",
+              "type": "string",
+              "enum": [
+                "relevance",
+                "new",
+                "top",
+                "comments"
+              ]
+            },
+            "postedWithin": {
+              "default": "this-month",
+              "type": "string",
+              "enum": [
+                "yesterday",
+                "this-week",
+                "this-month",
+                "this-year",
+                "all-time"
+              ]
+            },
+            "limit": {
+              "default": 10,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 25
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "prior run",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "query": "string",
+          "posts": [
+            {
+              "id": "string",
+              "url": "string",
+              "author": {
+                "handle": "string"
+              },
+              "title": "string",
+              "subreddit": "string",
+              "text": "string",
+              "likes": "number",
+              "comments": "number",
+              "postedAt": "string",
+              "thumbnailUrl": "null"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/reddit/subreddit-posts",
+      "input": {
+        "body": {
+          "required": [
+            "subreddit"
+          ],
+          "fields": {
+            "subreddit": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 200
+            },
+            "sort": {
+              "default": "hot",
+              "type": "string",
+              "enum": [
+                "hot",
+                "new",
+                "top"
+              ]
+            },
+            "limit": {
+              "default": 10,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 25
+            },
+            "postedWithin": {
+              "type": "string",
+              "enum": [
+                "yesterday",
+                "this-week",
+                "this-month",
+                "this-year",
+                "all-time"
+              ]
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "phase 0",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "subreddit": "string",
+          "posts": [
+            {
+              "id": "observed",
+              "url": "observed",
+              "author": "observed",
+              "title": "observed",
+              "subreddit": "observed",
+              "text": "observed",
+              "likes": "observed",
+              "comments": "observed",
+              "postedAt": "observed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/reddit/user",
+      "input": {
+        "body": {
+          "required": [
+            "handle"
+          ],
+          "fields": {
+            "handle": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "stable",
+      "run": {
+        "source": "phase 0",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "handle": "string",
+          "displayName": "string",
+          "bio": "string",
+          "posts": "number",
+          "verified": "boolean",
+          "avatarUrl": "null",
+          "url": "string",
+          "postKarma": "number",
+          "commentKarma": "number",
+          "joinedAt": "ISO timestamp"
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/tiktok/comments",
+      "input": {
+        "body": {
+          "required": [
+            "video"
+          ],
+          "fields": {
+            "video": {
+              "type": "string",
+              "minLength": 15,
+              "maxLength": 500
+            },
+            "limit": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "prior run",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "videoId": "string",
+          "comments": [
+            {
+              "id": "string",
+              "author": "string",
+              "text": "string",
+              "likes": "number",
+              "replies": "number",
+              "postedAt": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/tiktok/profile",
+      "input": {
+        "body": {
+          "required": [
+            "handle"
+          ],
+          "fields": {
+            "handle": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "phase 0",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "handle": "string",
+          "displayName": "string",
+          "bio": "string",
+          "followers": "number",
+          "following": "number",
+          "posts": "number",
+          "verified": "boolean",
+          "private": "boolean",
+          "avatarUrl": "string",
+          "url": "string",
+          "likes": "number"
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/tiktok/search",
+      "input": {
+        "body": {
+          "required": [
+            "query"
+          ],
+          "fields": {
+            "query": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "limit": {
+              "default": 10,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            },
+            "postedWithin": {
+              "type": "string",
+              "enum": [
+                "yesterday",
+                "this-week",
+                "this-month",
+                "last-3-months",
+                "last-6-months"
+              ]
+            },
+            "sortBy": {
+              "type": "string",
+              "enum": [
+                "relevance",
+                "most-liked",
+                "date-posted"
+              ]
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "prior run",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "query": "string",
+          "videos": [
+            {
+              "id": "string",
+              "url": "string",
+              "author": {
+                "handle": "string",
+                "displayName": "string"
+              },
+              "text": "string",
+              "likes": "number",
+              "comments": "number",
+              "shares": "number",
+              "views": "number",
+              "durationSeconds": "number",
+              "postedAt": "string",
+              "thumbnailUrl": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/tiktok/transcript",
+      "input": {
+        "body": {
+          "required": [
+            "video"
+          ],
+          "fields": {
+            "video": {
+              "type": "string",
+              "minLength": 15,
+              "maxLength": 500
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "phase 0",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "videoId": "string",
+          "text": "string",
+          "segments": [
+            {
+              "startMs": "observed",
+              "durationMs": "observed",
+              "text": "observed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/tiktok/video",
+      "input": {
+        "body": {
+          "required": [
+            "video"
+          ],
+          "fields": {
+            "video": {
+              "type": "string",
+              "minLength": 15,
+              "maxLength": 500
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "phase 0",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "id": "string",
+          "url": "string",
+          "author": {
+            "handle": "observed",
+            "displayName": "observed"
+          },
+          "text": "string",
+          "likes": "number",
+          "comments": "number",
+          "shares": "number",
+          "views": "number",
+          "durationSeconds": "number",
+          "postedAt": "ISO timestamp",
+          "thumbnailUrl": "string",
+          "hashtags": [
+            "string"
+          ]
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/tiktok/videos",
+      "input": {
+        "body": {
+          "required": [
+            "handle"
+          ],
+          "fields": {
+            "handle": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "limit": {
+              "default": 10,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "phase 0",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "handle": "string",
+          "videos": [
+            {
+              "id": "observed",
+              "url": "observed",
+              "author": "observed",
+              "text": "observed",
+              "likes": "observed",
+              "comments": "observed",
+              "shares": "observed",
+              "views": "observed",
+              "durationSeconds": "observed",
+              "postedAt": "observed",
+              "thumbnailUrl": "observed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/youtube/channel",
+      "input": {
+        "body": {
+          "required": [
+            "channel"
+          ],
+          "fields": {
+            "channel": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 500
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "phase 0",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "handle": "string",
+          "displayName": "string",
+          "bio": "string",
+          "followers": "number",
+          "posts": "number",
+          "verified": "boolean",
+          "avatarUrl": "string",
+          "url": "string",
+          "channelId": "string"
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/youtube/channel-videos",
+      "input": {
+        "body": {
+          "required": [
+            "channel"
+          ],
+          "fields": {
+            "channel": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 500
+            },
+            "limit": {
+              "default": 10,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "phase 0",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "channelId": "string",
+          "videos": [
+            {
+              "id": "observed",
+              "url": "observed",
+              "title": "observed",
+              "text": "observed",
+              "likes": "observed",
+              "views": "observed",
+              "durationSeconds": "observed",
+              "postedAt": "observed",
+              "thumbnailUrl": "observed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/youtube/comments",
+      "input": {
+        "body": {
+          "required": [
+            "video"
+          ],
+          "fields": {
+            "video": {
+              "type": "string",
+              "minLength": 11,
+              "maxLength": 500
+            },
+            "limit": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "prior run",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "videoId": "string",
+          "comments": [
+            {
+              "id": "string",
+              "author": "string",
+              "text": "string",
+              "likes": "number",
+              "replies": "number",
+              "postedAt": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/youtube/search",
+      "input": {
+        "body": {
+          "required": [
+            "query"
+          ],
+          "fields": {
+            "query": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "limit": {
+              "default": 10,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "prior run",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "query": "string",
+          "videos": [
+            {
+              "id": "string",
+              "url": "string",
+              "title": "string",
+              "text": "string",
+              "channel": {
+                "id": "string",
+                "name": "string",
+                "handle": "string"
+              },
+              "likes": "number",
+              "comments": "number",
+              "views": "number",
+              "durationSeconds": "number",
+              "postedAt": "string",
+              "thumbnailUrl": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/youtube/transcript",
+      "input": {
+        "body": {
+          "required": [
+            "video"
+          ],
+          "fields": {
+            "video": {
+              "type": "string",
+              "minLength": 11,
+              "maxLength": 500
+            },
+            "language": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$"
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "prior run",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "videoId": "string",
+          "language": "string",
+          "text": "string",
+          "segments": [
+            {
+              "startMs": "number",
+              "durationMs": "number",
+              "text": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "provider": "sft",
+      "endpoint": "/free/youtube/video",
+      "input": {
+        "body": {
+          "required": [
+            "video"
+          ],
+          "fields": {
+            "video": {
+              "type": "string",
+              "minLength": 11,
+              "maxLength": 500
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy",
+      "run": {
+        "source": "phase 0",
+        "outcome": "SUCCEEDED",
+        "http": 200,
+        "costUSD": 0,
+        "outputExampleTypes": {
+          "id": "string",
+          "url": "string",
+          "title": "string",
+          "text": "string",
+          "channel": {
+            "id": "observed",
+            "name": "observed",
+            "handle": "observed"
+          },
+          "likes": "number",
+          "comments": "number",
+          "views": "number",
+          "durationSeconds": "number",
+          "postedAt": "ISO timestamp",
+          "thumbnailUrl": "string"
+        }
+      }
+    }
+  ],
+  "xCatalogOnly": [
+    {
+      "provider": "anyapi",
+      "endpoint": "/twitter.profile",
+      "input": {
+        "body": {
+          "required": [
+            "handle"
+          ],
+          "fields": {
+            "route": {
+              "type": "string",
+              "enum": [
+                "crawl4ai",
+                "lynx",
+                "badger",
+                "search1api",
+                "social scrapers",
+                "albatross",
+                "buffalo",
+                "backchannel",
+                "beluga",
+                "twittrapi",
+                "ibex",
+                "getxapi",
+                "tikhub",
+                "scrapecreators"
+              ]
+            },
+            "preferQuality": {
+              "type": "string",
+              "enum": [
+                "best_value",
+                "best_quality"
+              ]
+            },
+            "handle": {
+              "type": "string"
+            },
+            "max_cost_usd": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_UNIT_MATRIX",
+        "amount": {
+          "value": 0.00012,
+          "currency": "USD"
+        },
+        "selectors": [
+          {
+            "label": "Route",
+            "key": "route",
+            "in": "body"
+          }
+        ],
+        "variants": [
+          {
+            "when": {
+              "route": "crawl4ai"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "lynx"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "badger"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "search1api"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "social scrapers"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "albatross"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "buffalo"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "backchannel"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "beluga"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "twittrapi"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00019,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "ibex"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00022,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "getxapi"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00049,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "tikhub"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "scrapecreators"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": false
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          }
+        ]
+      },
+      "healthAtInspection": "healthy"
+    },
+    {
+      "provider": "anyapi",
+      "endpoint": "/twitter.replies",
+      "input": {
+        "body": {
+          "required": [
+            "url"
+          ],
+          "fields": {
+            "cursor": {
+              "type": "string"
+            },
+            "pages": {
+              "maximum": 10,
+              "type": "integer",
+              "minimum": 1
+            },
+            "route": {
+              "type": "string",
+              "enum": [
+                "lynx",
+                "backchannel",
+                "search1api",
+                "twittrapi",
+                "getxapi",
+                "badger",
+                "apify"
+              ]
+            },
+            "preferQuality": {
+              "type": "string",
+              "enum": [
+                "best_value",
+                "best_quality"
+              ]
+            },
+            "limit": {
+              "maximum": 40,
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_cost_usd": {
+              "type": "number"
+            },
+            "url": {
+              "pattern": "^https?://(?:(?:www|mobile)\\.)?(?:x\\.com|twitter\\.com)/(?:[A-Za-z0-9_]+|i/web)/status/[0-9]+(?:/(?:photo|video)/[0-9]+)?/?(?:[?#].*)?$",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_UNIT_MATRIX",
+        "amount": {
+          "value": 0.0001,
+          "currency": "USD"
+        },
+        "selectors": [
+          {
+            "label": "Route",
+            "key": "route",
+            "in": "body"
+          }
+        ],
+        "variants": [
+          {
+            "when": {
+              "route": "lynx"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00024,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "backchannel"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0003,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "search1api"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0003,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "twittrapi"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00049,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "getxapi"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00049,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "badger"
+            },
+            "type": "PER_RESULT",
+            "amount": {
+              "value": 0.0001,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "apify"
+            },
+            "type": "PER_RESULT",
+            "amount": {
+              "value": 0.00024,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": false
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00024,
+              "currency": "USD"
+            }
+          }
+        ]
+      },
+      "healthAtInspection": "healthy"
+    },
+    {
+      "provider": "anyapi",
+      "endpoint": "/twitter.search",
+      "input": {
+        "body": {
+          "required": [
+            "query"
+          ],
+          "fields": {
+            "cursor": {
+              "type": "string"
+            },
+            "pages": {
+              "maximum": 10,
+              "type": "integer",
+              "minimum": 1
+            },
+            "route": {
+              "type": "string",
+              "enum": [
+                "lynx",
+                "twittrapi",
+                "search1api",
+                "getxapi",
+                "tweetapi",
+                "armadillo",
+                "backchannel",
+                "pufferfish"
+              ]
+            },
+            "preferQuality": {
+              "type": "string",
+              "enum": [
+                "best_value",
+                "best_quality"
+              ]
+            },
+            "query": {
+              "type": "string"
+            },
+            "max_cost_usd": {
+              "type": "number"
+            },
+            "queryType": {
+              "default": "Latest",
+              "type": "string",
+              "enum": [
+                "Latest",
+                "Top",
+                "Photos",
+                "Videos"
+              ]
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_UNIT_MATRIX",
+        "amount": {
+          "value": 0.0004,
+          "currency": "USD"
+        },
+        "selectors": [
+          {
+            "label": "Route",
+            "key": "route",
+            "in": "body"
+          }
+        ],
+        "variants": [
+          {
+            "when": {
+              "route": "lynx"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0004,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "twittrapi"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00055,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "search1api"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00055,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "getxapi"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0006,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "tweetapi"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0007,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "armadillo"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0028,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "backchannel"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00301,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "pufferfish"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0036,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": false
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00055,
+              "currency": "USD"
+            }
+          }
+        ]
+      },
+      "healthAtInspection": "healthy"
+    },
+    {
+      "provider": "anyapi",
+      "endpoint": "/twitter.tweet",
+      "input": {
+        "body": {
+          "required": [
+            "url"
+          ],
+          "fields": {
+            "route": {
+              "type": "string",
+              "enum": [
+                "lynx",
+                "beluga",
+                "social scrapers",
+                "search1api",
+                "albatross",
+                "armadillo",
+                "backchannel",
+                "buffalo",
+                "badger",
+                "baboon",
+                "twittrapi",
+                "getxapi",
+                "scrapecreators"
+              ]
+            },
+            "preferQuality": {
+              "type": "string",
+              "enum": [
+                "best_value",
+                "best_quality"
+              ]
+            },
+            "max_cost_usd": {
+              "type": "number"
+            },
+            "url": {
+              "pattern": "^https?://(?:(?:www|mobile)\\.)?(?:x\\.com|twitter\\.com)/(?:[A-Za-z0-9_]+|i/web)/status/[0-9]+(?:/(?:photo|video)/[0-9]+)?/?(?:[?#].*)?$",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_UNIT_MATRIX",
+        "amount": {
+          "value": 0.00012,
+          "currency": "USD"
+        },
+        "selectors": [
+          {
+            "label": "Route",
+            "key": "route",
+            "in": "body"
+          }
+        ],
+        "variants": [
+          {
+            "when": {
+              "route": "lynx"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "beluga"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "social scrapers"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "search1api"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "albatross"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "armadillo"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "backchannel"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "buffalo"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "badger"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00025,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "baboon"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00048,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "twittrapi"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00049,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "getxapi"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00049,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "scrapecreators"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0012,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": false
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00012,
+              "currency": "USD"
+            }
+          }
+        ]
+      },
+      "healthAtInspection": "healthy"
+    },
+    {
+      "provider": "anyapi",
+      "endpoint": "/twitter.user_tweets",
+      "input": {
+        "body": {
+          "required": [
+            "handle"
+          ],
+          "fields": {
+            "cursor": {
+              "type": "string"
+            },
+            "pages": {
+              "maximum": 10,
+              "type": "integer",
+              "minimum": 1
+            },
+            "route": {
+              "type": "string",
+              "enum": [
+                "albatross",
+                "backchannel",
+                "beluga",
+                "endpointry",
+                "lynx",
+                "twittrapi",
+                "getxapi"
+              ]
+            },
+            "preferQuality": {
+              "type": "string",
+              "enum": [
+                "best_value",
+                "best_quality"
+              ]
+            },
+            "handle": {
+              "type": "string"
+            },
+            "max_cost_usd": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_UNIT_MATRIX",
+        "amount": {
+          "value": 0.00025,
+          "currency": "USD"
+        },
+        "selectors": [
+          {
+            "label": "Route",
+            "key": "route",
+            "in": "body"
+          }
+        ],
+        "variants": [
+          {
+            "when": {
+              "route": "albatross"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00025,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "backchannel"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00025,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "beluga"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00025,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "endpointry"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00025,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "lynx"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0003,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "twittrapi"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00045,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "getxapi"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00049,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": false
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00025,
+              "currency": "USD"
+            }
+          }
+        ]
+      },
+      "healthAtInspection": "healthy"
+    },
+    {
+      "provider": "anyapi",
+      "endpoint": "/twitter.article",
+      "input": {
+        "body": {
+          "required": [
+            "url"
+          ],
+          "fields": {
+            "route": {
+              "type": "string",
+              "enum": [
+                "beluga",
+                "buffalo",
+                "albatross",
+                "social scrapers",
+                "getxapi",
+                "socialcrawl"
+              ]
+            },
+            "preferQuality": {
+              "type": "string",
+              "enum": [
+                "best_value",
+                "best_quality"
+              ]
+            },
+            "max_cost_usd": {
+              "type": "number"
+            },
+            "url": {
+              "pattern": "^https?://(?:(?:www|mobile)\\.)?(?:x\\.com|twitter\\.com)/(?:[A-Za-z0-9_]+|i/web)/status/[0-9]+/?(?:[?#].*)?$",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_UNIT_MATRIX",
+        "amount": {
+          "value": 0.00042,
+          "currency": "USD"
+        },
+        "selectors": [
+          {
+            "label": "Route",
+            "key": "route",
+            "in": "body"
+          }
+        ],
+        "variants": [
+          {
+            "when": {
+              "route": "beluga"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00042,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "buffalo"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00042,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "albatross"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00042,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "social scrapers"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00042,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "getxapi"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00043,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": "socialcrawl"
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00361,
+              "currency": "USD"
+            }
+          },
+          {
+            "when": {
+              "route": false
+            },
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00042,
+              "currency": "USD"
+            }
+          }
+        ]
+      },
+      "healthAtInspection": "stable"
+    },
+    {
+      "provider": "crawl4ai",
+      "endpoint": "/x/profile",
+      "input": {
+        "body": {
+          "required": [
+            "username"
+          ],
+          "fields": {
+            "timeout": {
+              "maximum": 120,
+              "type": "number",
+              "minimum": 5
+            },
+            "username": {
+              "minLength": 1,
+              "type": "string",
+              "maxLength": 256
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0.00014,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "stable"
+    },
+    {
+      "provider": "crawl4ai",
+      "endpoint": "/x/search",
+      "input": {
+        "body": {
+          "required": [
+            "query"
+          ],
+          "fields": {
+            "cursor": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "mode": {
+              "default": "latest",
+              "type": "string",
+              "maxLength": 4096,
+              "enum": [
+                "latest",
+                "top"
+              ]
+            },
+            "query": {
+              "pattern": "^from:[A-Za-z0-9_]{1,15}( (since|until):\\d{4}-\\d{2}-\\d{2}){0,2}$",
+              "type": "string",
+              "maxLength": 4096
+            },
+            "limit": {
+              "default": 20,
+              "maximum": 100,
+              "type": "integer",
+              "minimum": 1
+            },
+            "timeout": {
+              "maximum": 120,
+              "type": "number",
+              "minimum": 5
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0.00031,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "stable"
+    },
+    {
+      "provider": "crawl4ai",
+      "endpoint": "/x/user-tweets",
+      "input": {
+        "body": {
+          "required": [
+            "username"
+          ],
+          "fields": {
+            "limit": {
+              "default": 20,
+              "maximum": 100,
+              "type": "integer",
+              "minimum": 1
+            },
+            "timeout": {
+              "maximum": 120,
+              "type": "number",
+              "minimum": 5
+            },
+            "username": {
+              "minLength": 1,
+              "type": "string",
+              "maxLength": 256
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0.00013,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy"
+    },
+    {
+      "provider": "everyinfra",
+      "endpoint": "/twitter/post",
+      "input": {
+        "body": {
+          "required": [
+            "id"
+          ],
+          "fields": {
+            "limit": {
+              "type": "integer"
+            },
+            "id": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0.000556,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy"
+    },
+    {
+      "provider": "everyinfra",
+      "endpoint": "/twitter/search",
+      "input": {
+        "body": {
+          "required": [
+            "keyword"
+          ],
+          "fields": {
+            "page_token": {
+              "type": "string"
+            },
+            "limit": {
+              "default": 20,
+              "maximum": 200,
+              "type": "integer",
+              "minimum": 1
+            },
+            "sort": {
+              "type": "string"
+            },
+            "keyword": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_RESULT",
+        "amount": {
+          "value": 0.000792,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy"
+    },
+    {
+      "provider": "twitterdata.io",
+      "endpoint": "/tweets/replies",
+      "input": {
+        "queryParams": {
+          "required": [
+            "tweet_id"
+          ],
+          "fields": {
+            "tweet_id": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "limit": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0.00025,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "stable"
+    },
+    {
+      "provider": "twitterdata.io",
+      "endpoint": "/users/tweets",
+      "input": {
+        "queryParams": {
+          "required": [
+            "username"
+          ],
+          "fields": {
+            "username": {
+              "type": "string",
+              "pattern": "^@?[A-Za-z0-9_]{1,15}$"
+            },
+            "filter": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "all",
+                "original"
+              ]
+            },
+            "limit": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0.00025,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy"
+    },
+    {
+      "provider": "twitterdata.io",
+      "endpoint": "/tweets",
+      "input": {
+        "queryParams": {
+          "required": [
+            "tweet_ids"
+          ],
+          "fields": {
+            "tweet_ids": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array"
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0.00025,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": null
+    },
+    {
+      "provider": "twitterdata.io",
+      "endpoint": "/users",
+      "input": {
+        "queryParams": {
+          "required": [
+            "username"
+          ],
+          "fields": {
+            "username": {
+              "type": "string",
+              "pattern": "^@?[A-Za-z0-9_]{1,15}$"
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0.00025,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": null
+    },
+    {
+      "provider": "litescrape",
+      "endpoint": "/x/post",
+      "input": {
+        "queryParams": {
+          "required": [
+            "post_id"
+          ],
+          "fields": {
+            "post_id": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "timeout": {
+              "default": 50,
+              "type": "number",
+              "maximum": 50
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0.00015,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy"
+    },
+    {
+      "provider": "scrapecreators",
+      "endpoint": "/twitter/tweet",
+      "input": {
+        "queryParams": {
+          "required": [
+            "url"
+          ],
+          "fields": {
+            "cache_max_age": {
+              "type": "string",
+              "enum": [
+                "1d",
+                "3d",
+                "7d",
+                "14d",
+                "30d"
+              ]
+            },
+            "trim": {
+              "type": "boolean"
+            },
+            "url": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0.00188,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy"
+    },
+    {
+      "provider": "scrapecreators",
+      "endpoint": "/twitter/search-posts",
+      "input": {
+        "queryParams": {
+          "required": [
+            "query"
+          ],
+          "fields": {
+            "cursor": {
+              "type": "string"
+            },
+            "query": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0.00188,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "stable"
+    },
+    {
+      "provider": "tikhub",
+      "endpoint": "/api/v1/twitter/web/fetch_tweet_detail",
+      "input": {
+        "queryParams": {
+          "required": [
+            "tweet_id"
+          ],
+          "fields": {
+            "tweet_id": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0.001,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "stable"
+    },
+    {
+      "provider": "tikhub",
+      "endpoint": "/api/v1/twitter/web/fetch_search_timeline",
+      "input": {
+        "queryParams": {
+          "required": [
+            "keyword"
+          ],
+          "fields": {
+            "cursor": {
+              "type": "string"
+            },
+            "keyword": {
+              "type": "string"
+            },
+            "search_type": {
+              "default": "Top",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0.005,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "degraded"
+    },
+    {
+      "provider": "tikhub",
+      "endpoint": "/api/v1/twitter/web_v2/fetch_search_timeline",
+      "input": {
+        "queryParams": {
+          "required": [
+            "keyword"
+          ],
+          "fields": {
+            "cursor": {},
+            "need_format": {
+              "default": false,
+              "type": "boolean"
+            },
+            "keyword": {
+              "minLength": 1,
+              "type": "string",
+              "maxLength": 1024
+            },
+            "search_type": {
+              "default": "Top",
+              "type": "string",
+              "enum": [
+                "Top",
+                "Latest",
+                "Media",
+                "People",
+                "Lists"
+              ]
+            }
+          }
+        }
+      },
+      "priceAtInspection": {
+        "type": "PER_CALL",
+        "amount": {
+          "value": 0.02,
+          "currency": "USD"
+        }
+      },
+      "healthAtInspection": "healthy"
+    }
+  ]
+}

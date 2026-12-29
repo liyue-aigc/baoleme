@@ -1,0 +1,531 @@
+import { array, normalize, object } from './normalizers';
+import {
+  isPaid,
+  labels,
+  type Job,
+  type PaidJob,
+  type FreeJob,
+  type Catalog,
+  type Quote,
+  type RequestSpec,
+  type RunResult,
+  type QuotaHeaders,
+} from '../model';
+
+const ORIGIN = 'https://api.monid.ai';
+const free: Record<FreeJob, string> = {
+  'x.index': '/free/x/search',
+  'x.publicprofile': '/free/x/profile',
+  'x.replies': '/free/x/replies',
+  'reddit.search': '/free/reddit/search',
+  'reddit.board': '/free/reddit/subreddit-posts',
+  'reddit.post': '/free/reddit/post',
+  'reddit.user': '/free/reddit/user',
+  'reddit.comments': '/free/reddit/comments',
+  'tiktok.search': '/free/tiktok/search',
+  'tiktok.profile': '/free/tiktok/profile',
+  'tiktok.video': '/free/tiktok/video',
+  'tiktok.history': '/free/tiktok/videos',
+  'tiktok.comments': '/free/tiktok/comments',
+  'tiktok.transcript': '/free/tiktok/transcript',
+  'youtube.search': '/free/youtube/search',
+  'youtube.profile': '/free/youtube/channel',
+  'youtube.history': '/free/youtube/channel-videos',
+  'youtube.video': '/free/youtube/video',
+  'youtube.comments': '/free/youtube/comments',
+  'youtube.transcript': '/free/youtube/transcript',
+};
+const paid: Record<PaidJob, [string, string]> = {
+  'douyin.search': [
+    '/douyin/billboard_low_fan_explosion',
+    'Douyin low fan explosion billboard small accounts',
+  ],
+  'douyin.video': ['/douyin/video', 'douyin video by url'],
+  'douyin.transcript': ['/douyin/transcript', 'douyin transcript'],
+  'xhs.search': ['/xiaohongshu/search', 'xiaohongshu search notes by keyword'],
+  'xhs.note': ['/xiaohongshu/note', 'xiaohongshu note detail'],
+  'xhs.profile': ['/xiaohongshu/profile', 'xiaohongshu user profile'],
+  'xhs.transcript': ['/xiaohongshu/transcript', 'xiaohongshu video transcript'],
+  'xhs.comments': ['/xiaohongshu/comments', 'xiaohongshu note comments'],
+  'x.search': [
+    '/twitter.search',
+    'search X posts by keyword twitter search latest top tweets native advanced search',
+  ],
+  'x.tweet': ['/twitter.tweet', 'twitter tweet by id details'],
+  'x.article': ['/twitter.article', 'x twitter article long form content by tweet ID'],
+  'x.profile': ['/twitter.profile', 'twitter user profile by username'],
+  'x.history': ['/twitter.user_tweets', 'twitter user timeline tweets'],
+  'x.comments': ['/twitter.replies', 'public X twitter tweet by url replies comments list'],
+};
+export class Problem extends Error {
+  constructor(
+    message: string,
+    public http = 400,
+    public quota?: QuotaHeaders,
+  ) {
+    super(message);
+  }
+}
+type Dict = Record<string, unknown>;
+export function identify(job: unknown): Job {
+  if (typeof job !== 'string' || !Object.hasOwn(labels, job)) throw new Problem('未开放此接口。');
+  return job as Job;
+}
+function endpoint(job: Job) {
+  return isPaid(job)
+    ? { provider: job.startsWith('x.') ? 'anyapi' : 'everyinfra', endpoint: paid[job][0] }
+    : { provider: 'sft', endpoint: free[job] };
+}
+export function parseSpec(data: Dict): RequestSpec {
+  const job = identify(data.job);
+  const target = typeof data.target === 'string' ? data.target.trim() : '';
+  if (!target || target.length > (job.endsWith('.search') ? 200 : 500) || /[\u0000-\u001f]/.test(target))
+    throw new Problem('请填写有效的检索词、账号或原帖链接。');
+  if (
+    ['x.article', 'x.tweet', 'x.comments'].includes(job) &&
+    !/^https:\/\/(?:(?:www|mobile)\.)?(?:x\.com|twitter\.com)\/(?:[A-Za-z0-9_]+|i\/web)\/status\/[0-9]+\/?(?:[?#].*)?$/.test(
+      target,
+    )
+  ) {
+    throw new Problem(
+      '需要 https://x.com/用户名/status/数字 形式的公开帖子链接。长文请粘贴发布它的那条帖子的链接。',
+    );
+  }
+  if ((job === 'x.history' || job === 'x.profile') && !/^@?[A-Za-z0-9_]{1,15}$/.test(target))
+    throw new Problem('请输入有效的 X 账号名。');
+  if (
+    (job === 'douyin.video' || job === 'douyin.transcript') &&
+    !/^https:\/\/(?:www\.)?douyin\.com\/video\/\d+\/?(?:[?#].*)?$/i.test(target)
+  )
+    throw new Problem('请使用抖音 /video/数字 格式的完整视频链接。');
+  if (
+    ['xhs.note', 'xhs.transcript', 'xhs.comments'].includes(job) &&
+    !/^https:\/\/(?:www\.)?xiaohongshu\.com\/(?:explore|discovery\/item)\/[a-z0-9]+\/?(?:[?#].*)?$/i.test(
+      target,
+    )
+  )
+    throw new Problem('请使用保留原始参数的小红书笔记完整链接。');
+  if (job === 'xhs.profile' && !/^[a-zA-Z0-9_-]{1,100}$/.test(target))
+    throw new Problem('需要有效的小红书用户 ID。');
+  const take = job === 'x.search' ? Number(data.take ?? 20) : undefined;
+  if (take !== undefined && (!Number.isInteger(take) || take < 1 || take > 20))
+    throw new Problem('单页展示上限为 1 到 20 条。');
+  return { job, target, take };
+}
+export function freeInput(req: RequestSpec) {
+  const t = req.target;
+  switch (req.job) {
+    case 'x.index':
+      return { query: t, limit: 10 };
+    case 'x.publicprofile':
+      return { handle: t };
+    case 'x.replies':
+      return { post: t, limit: 20 };
+    case 'reddit.search':
+      return { query: t, postedWithin: 'this-week', sort: 'new', limit: 25 };
+    case 'reddit.board':
+      return { subreddit: t, sort: 'new', limit: 25 };
+    case 'reddit.post':
+      return { post: t };
+    case 'reddit.comments':
+      return { post: t, limit: 25 };
+    case 'reddit.user':
+    case 'tiktok.profile':
+      return { handle: t };
+    case 'tiktok.search':
+      return { query: t, postedWithin: 'this-week', sortBy: 'most-liked', limit: 20 };
+    case 'tiktok.history':
+      return { handle: t, limit: 10 };
+    case 'youtube.search':
+      return { query: t, limit: 10 };
+    case 'youtube.profile':
+      return { channel: t };
+    case 'youtube.history':
+      return { channel: t, limit: 10 };
+    case 'youtube.comments':
+    case 'tiktok.comments':
+      return { video: t, limit: 20 };
+    case 'youtube.video':
+    case 'tiktok.video':
+    case 'youtube.transcript':
+    case 'tiktok.transcript':
+      return { video: t };
+    default:
+      throw new Problem('该操作不在免费接口清单内。');
+  }
+}
+export function limits(headers: Headers, now = Date.now()): QuotaHeaders {
+  const result: QuotaHeaders = {};
+  for (const n of ['limit', 'remaining', 'reset'] as const) {
+    const v = headers.get('ratelimit-' + n) ?? headers.get('x-ratelimit-' + n);
+    if (v !== null && Number.isFinite(+v) && +v >= 0) result[n] = +v;
+  }
+  const h = headers.get('retry-after');
+  if (h !== null) {
+    const sec = /^\d+$/.test(h) ? +h : Math.ceil((Date.parse(h) - now) / 1000);
+    if (Number.isFinite(sec)) result.retryAfter = Math.max(1, sec);
+  }
+  return result;
+}
+export function money(a: unknown): number | null {
+  const p = object(a);
+  if (p.currency !== 'USD' || typeof p.value !== 'number' || !Number.isFinite(p.value) || p.value < 0)
+    return null;
+  const n = p.value * 1e6;
+  return Number.isSafeInteger(Math.round(n)) && Math.abs(n - Math.round(n)) < 0.000001
+    ? Math.round(n)
+    : null;
+}
+const freePrice = (e: Dict) =>
+  object(e.price).type === 'PER_CALL' &&
+  money(object(e.price).amount) === 0 &&
+  array(e.tags).includes('free') &&
+  Object.keys(object(e.price)).every((k) => ['type', 'amount'].includes(k));
+function validateInput(info: Dict, body: Dict) {
+  const schema = object(object(info.input).body),
+    props = object(schema.properties);
+  if (!['healthy', 'stable', 'degraded'].includes(String(object(info.metrics).status)))
+    throw new Problem('接口可用性未确认，已停止请求。', 409);
+  if (array(schema.required).some((k) => typeof k !== 'string' || !Object.hasOwn(body, k)))
+    throw new Problem('接口必填参数已变化。', 409);
+  for (const [k, v] of Object.entries(body)) {
+    const f = object(props[k]);
+    if (
+      !Object.hasOwn(props, k) ||
+      (Array.isArray(f.enum) && !f.enum.includes(v)) ||
+      (f.type === 'string' && typeof v !== 'string') ||
+      (f.type === 'integer' && !Number.isInteger(v)) ||
+      (typeof v === 'string' &&
+        (v.length < Number(f.minLength ?? 0) || v.length > Number(f.maxLength ?? Infinity))) ||
+      (typeof v === 'number' && (v < Number(f.minimum ?? -Infinity) || v > Number(f.maximum ?? Infinity)))
+    )
+      throw new Problem('输入不符合当前接口约束，未发起调用。', 409);
+  }
+}
+export function checkedFree(job: FreeJob, info: Dict, s: RequestSpec) {
+  if (info.provider !== 'sft' || info.endpoint !== free[job] || !freePrice(info) || job !== s.job)
+    throw new Problem('无法确认接口免费，已停止更新。', 409);
+  const body = freeInput(s);
+  validateInput(info, body);
+  return body;
+}
+
+export function quoteFromInspect(job: PaidJob, info: Dict): Quote {
+  const p = object(info.price),
+    input = object(object(info.input).body);
+  const props = object(input.properties);
+  if (!job.startsWith('x.')) {
+    const micros = money(p.amount);
+    if (
+      info.provider !== 'everyinfra' ||
+      info.endpoint !== paid[job][0] ||
+      p.type !== 'PER_CALL' ||
+      !micros ||
+      Object.keys(p).some((k) => !['type', 'amount'].includes(k)) ||
+      array(info.tags).includes('free')
+    )
+      throw new Problem('未能锁定固定单价，已拒绝执行。', 409);
+    const search = job.endsWith('.search');
+    const q: Quote = {
+      job,
+      ...endpoint(job),
+      route: 'EveryInfra',
+      micros,
+      per: search ? 'page' : 'item',
+      approx: job === 'douyin.search' ? 50 : job === 'xhs.search' ? 20 : null,
+      expires: Date.now() + 120000,
+    };
+    if (!['healthy', 'stable', 'degraded'].includes(String(object(info.metrics).status)))
+      throw new Problem('该接口暂时无法确认可用，未执行。请稍后重新查价。', 409);
+    const keys = search
+      ? job === 'douyin.search'
+        ? ['keyword', 'time_window']
+        : ['keyword']
+      : job === 'xhs.profile'
+        ? ['user_id']
+        : ['url'];
+    if (
+      keys.some((k) => !Object.hasOwn(props, k)) ||
+      array(input.required).some((k) => !keys.includes(String(k)))
+    )
+      throw new Problem('接口参数已变化，未执行。', 409);
+    return q;
+  }
+  if (
+    info.provider !== 'anyapi' ||
+    info.endpoint !== paid[job][0] ||
+    object(info.metrics).status === 'outage' ||
+    p.type !== 'PER_UNIT_MATRIX' ||
+    Object.keys(p).some((k) => !['type', 'amount', 'selectors', 'variants'].includes(k)) ||
+    array(p.selectors).length !== 1 ||
+    object(array(p.selectors)[0]).key !== 'route' ||
+    object(array(p.selectors)[0]).in !== 'body' ||
+    !props.max_cost_usd ||
+    !props.route ||
+    array(info.tags).includes('free')
+  )
+    throw new Problem('当前没有可锁定单次费用的 X 线路，已停止执行。', 409);
+  const routes = array(object(props.route).enum);
+  const variants = array(p.variants)
+    .flatMap((v) => {
+      const row = object(v),
+        when = object(row.when),
+        route = when.route,
+        cost = object(row.price),
+        micros = money(cost.amount);
+      if (
+        typeof route !== 'string' ||
+        !routes.includes(route) ||
+        Object.keys(when).length !== 1 ||
+        cost.type !== 'PER_CALL' ||
+        !micros ||
+        Object.keys(cost).some((k) => !['type', 'amount'].includes(k))
+      )
+        return [];
+      return [{ route, micros }];
+    })
+    .sort((a, b) => a.micros - b.micros || a.route.localeCompare(b.route));
+  const best = variants[0];
+  if (!best) throw new Problem('当前线路均无法保证单次报价，未提交请求。', 409);
+  const pages = job === 'x.search' || job === 'x.history' || job === 'x.comments';
+  if (pages && !props.pages) throw new Problem('接口分页规则已变化，请重新核实。', 409);
+  return {
+    job,
+    ...endpoint(job),
+    ...best,
+    per: pages ? 'page' : 'item',
+    approx: pages ? (job === 'x.comments' ? 36 : 20) : null,
+    expires: Date.now() + 120_000,
+  };
+}
+export function approve(req: RequestSpec, consent: unknown, current: Quote) {
+  const c = object(consent),
+    q = object(c.quote);
+  if (
+    c.confirmed !== true ||
+    c.target !== req.target ||
+    c.take !== req.take ||
+    q.job !== req.job ||
+    q.provider !== current.provider ||
+    q.endpoint !== current.endpoint ||
+    q.route !== current.route ||
+    q.micros !== current.micros ||
+    typeof q.expires !== 'number' ||
+    q.expires < Date.now() ||
+    q.expires > Date.now() + 125000
+  )
+    throw new Problem('输入或报价已变化，请重新获取报价并确认。未扣费。', 409);
+}
+export function paidInput(req: RequestSpec, q: Quote) {
+  const t = req.target,
+    common = { route: q.route, max_cost_usd: q.micros / 1e6 };
+  switch (req.job) {
+    case 'douyin.search':
+      return { keyword: t, time_window: '1d' };
+    case 'xhs.search':
+      return { keyword: t };
+    case 'xhs.profile':
+      return { user_id: t };
+    case 'xhs.note':
+    case 'xhs.comments':
+    case 'xhs.transcript':
+    case 'douyin.video':
+    case 'douyin.transcript':
+      return { url: t };
+    case 'x.search':
+      return { ...common, query: t, queryType: 'Top', pages: 1 };
+    case 'x.article':
+    case 'x.tweet':
+      return { ...common, url: t };
+    case 'x.profile':
+      return { ...common, handle: t.replace(/^@/, '') };
+    case 'x.history':
+      return { ...common, handle: t.replace(/^@/, ''), pages: 1 };
+    case 'x.comments':
+      return { ...common, url: t, pages: 1 };
+    default:
+      throw new Problem('无效的付费动作。');
+  }
+}
+function errorText(code: number, body: Dict) {
+  switch (code) {
+    case 401:
+      return 'Key 无效或已失效，请更换后重试。';
+    case 402:
+      return 'Monid 余额不足，未继续执行。';
+    case 403:
+      return '当前 Key 缺少接口权限，请检查 Monid 授权范围。';
+    case 404:
+      return '没有找到公开内容，或该内容暂不可用。';
+    case 408:
+      return 'Monid 任务超时，请在账单中核对状态。';
+    case 429:
+      return '已触发 Monid 调用频率限制。';
+    case 409:
+      return '当前请求状态有变化，请核对账单。';
+    case 400:
+      return body.errorCode === 'MAX_COST_EXCEEDED'
+        ? '报价超出许可金额，已拦截。'
+        : 'Monid 拒绝了请求参数，请检查输入。';
+    default:
+      return 'Monid 暂不可用（HTTP ' + code + '）。';
+  }
+}
+
+async function api(path: string, key?: string, body?: Dict, requestId?: string) {
+  const res = await fetch(ORIGIN + path, {
+    method: body ? 'POST' : 'GET',
+    cache: 'no-store',
+    redirect: 'manual',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(key ? { Authorization: 'Bearer ' + key } : {}),
+      ...(requestId ? { 'Idempotency-Key': requestId } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(requestId ? 105000 : 22000),
+  });
+  // Workers only support manual or follow. Never forward the bearer token to a redirect.
+  if ((res.status >= 300 && res.status < 400) || res.type === 'opaqueredirect')
+    throw new Problem('上游请求发生重定向，已停止转发。', 502);
+  const quota = limits(res.headers);
+  const b = object(await res.json().catch(() => null));
+  if (!res.ok && !b.runId) throw new Problem(errorText(res.status, b), res.status, quota);
+  if (!Object.keys(b).length) throw new Error('invalid JSON');
+  return { b, quota, http: res.status };
+}
+export async function catalog(): Promise<Catalog> {
+  const { b } = await api('/public/v1/endpoints?provider=sft&limit=50');
+  const rows = array(b.items).map(object);
+  return (Object.keys(free) as FreeJob[]).map((job) => {
+    const endpoint = free[job],
+      item = rows.find((x) => x.provider === 'sft' && x.endpoint === endpoint);
+    return {
+      job,
+      endpoint,
+      free: item ? freePrice(item) : null,
+      health:
+        typeof object(item?.metrics).status === 'string' ? String(object(item?.metrics).status) : undefined,
+    };
+  });
+}
+export async function connect(key: string) {
+  const { b } = await api('/v1/auth/whoami', key);
+  const space =
+    object(b.workspace).workspaceId || object(b.tenant).workspaceId || object(b.credential).fingerprint;
+  if (typeof space !== 'string') throw new Problem('无法识别当前工作区。', 403);
+  async function digest(value: string) {
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+    return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+  const scope = (await digest(space + ':' + String(object(b.tenant).tenantId || 'main'))).slice(0, 24);
+  return { workspace: scope, scope: (await digest(scope + ':' + key)).slice(0, 32) };
+}
+async function inspect(job: Job, key: string) {
+  const e = endpoint(job);
+  const { b } = await api('/v1/inspect', key, e);
+  if (b.provider !== e.provider || b.endpoint !== e.endpoint) throw new Problem('接口标识不匹配。', 409);
+  return b;
+}
+export async function quote(job: Job, key: string) {
+  if (!isPaid(job)) throw new Problem('此操作不需要付费报价。');
+  const [ep, q] = paid[job];
+  const { b } = await api('/v1/discover/endpoints', key, {
+    q,
+    limit: 50,
+    flatten: true,
+    excludeTags: ['free'],
+  });
+  if (
+    !array(b.items)
+      .map(object)
+      .some((r) => r.provider === endpoint(job).provider && r.endpoint === ep)
+  )
+    throw new Problem('目录中没有可用的对应接口，未执行抓取。', 409);
+  return quoteFromInspect(job, await inspect(job, key));
+}
+
+export async function run(
+  req: RequestSpec,
+  key: string,
+  id: unknown,
+  consent: unknown,
+  poll = false,
+): Promise<RunResult> {
+  if (typeof id !== 'string' || !(poll ? /^[a-zA-Z0-9_-]{10,96}$/ : /^blm-[a-f0-9-]{36}$/).test(id))
+    throw new Problem('请求编号不正确。');
+  const { job } = req;
+  let body: Dict | undefined;
+  if (!poll) {
+    if (isPaid(job)) {
+      if (object(consent).confirmed !== true) throw new Problem('请先确认付费，尚未执行。', 409);
+      const info = await inspect(job, key);
+      const q = quoteFromInspect(job, info);
+      validateInput(info, paidInput(req, q));
+      approve(req, consent, q);
+      body = {
+        ...endpoint(job),
+        input: { body: paidInput(req, q) },
+        maxCost: q.micros / 1e6,
+        tag: 'baoleme',
+      };
+    } else {
+      const info = await inspect(job, key);
+      if (!freePrice(info)) throw new Problem('未核实为零美元接口，已阻止调用。', 409);
+      body = { ...endpoint(job), input: { body: checkedFree(job, info, req) }, maxCost: 0, tag: 'baoleme' };
+    }
+  }
+  try {
+    const { b, quota, http } = poll
+      ? await api('/v1/runs/' + id, key)
+      : await api('/v1/run', key, body, id);
+    if (
+      b.provider !== endpoint(job).provider ||
+      b.endpoint !== endpoint(job).endpoint ||
+      typeof b.runId !== 'string'
+    )
+      throw new Error('invalid run');
+    const cost = money(b.cost);
+    const common = { runId: b.runId, http, cost, quota, endpoint: endpoint(job).endpoint };
+    if (
+      b.outcome === 'PENDING' ||
+      http === 202 ||
+      ['READY', 'RUNNING', 'STOPPING'].includes(String(b.status))
+    )
+      return { ...common, state: 'pending' };
+    const status = Number(object(b.providerResponse).httpStatus || http);
+    if (
+      b.outcome !== 'SUCCEEDED' ||
+      b.status !== 'COMPLETED' ||
+      status >= 400 ||
+      object(b.providerResponse).error
+    ) {
+      const message =
+        status === 404
+          ? job.endsWith('.transcript')
+            ? '这条视频没有可用的公开字幕。'
+            : job.endsWith('.comments')
+              ? '暂无可读取的公开评论。'
+              : '没有匹配的公开内容。'
+          : b.status === 'BLOCKED'
+            ? '工作区额度或预算已拦截本次请求。'
+            : status === 429
+              ? '数据供应商暂时限流，已暂停。'
+              : status >= 400
+                ? errorText(status, b)
+                : '任务未成功（' + String(b.status) + '）。';
+      return { ...common, state: 'failed', http: status, error: message, rateLimited: status === 429 };
+    }
+    const payload = normalize(req, b.output);
+    const received = payload.items?.length;
+    return { ...common, state: 'done', payload, received };
+  } catch (err) {
+    if (err instanceof Problem && err.http < 500) throw err;
+    return {
+      state: 'uncertain',
+      cost: null,
+      runId: poll ? id : undefined,
+      error: '没有收到执行结果。请从账单核对原请求，避免重复提交。',
+    };
+  }
+}

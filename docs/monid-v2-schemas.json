@@ -1,0 +1,1044 @@
+[
+  {
+    "provider": "everyinfra",
+    "endpoint": "/douyin/billboard_low_fan_explosion",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.000806,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "stable"
+    },
+    "tags": [
+      "no-markup"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "time_window": {
+            "type": "string",
+            "enum": [
+              "1d",
+              "1h",
+              "3d",
+              "7d"
+            ]
+          },
+          "page_token": {
+            "type": "string"
+          },
+          "keyword": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    }
+  },
+  {
+    "provider": "everyinfra",
+    "endpoint": "/douyin/transcript",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.000556,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "stable"
+    },
+    "tags": [
+      "no-markup"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "extract": {
+            "type": "array"
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "chapters",
+              "quotes",
+              "selling_points",
+              "summary"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "everyinfra",
+    "endpoint": "/douyin/video",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.000556,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "unknown"
+    },
+    "tags": [
+      "no-markup"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/reddit/comments",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "post": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25
+          }
+        },
+        "required": [
+          "post"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/reddit/post",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "post": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "post"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/reddit/search",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "relevance",
+              "new",
+              "top",
+              "comments"
+            ]
+          },
+          "postedWithin": {
+            "type": "string",
+            "enum": [
+              "yesterday",
+              "this-week",
+              "this-month",
+              "this-year",
+              "all-time"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/reddit/subreddit-posts",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "subreddit": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "hot",
+              "new",
+              "top"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25
+          },
+          "postedWithin": {
+            "type": "string",
+            "enum": [
+              "yesterday",
+              "this-week",
+              "this-month",
+              "this-year",
+              "all-time"
+            ]
+          }
+        },
+        "required": [
+          "subreddit"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/reddit/user",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "stable"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "handle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "handle"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/tiktok/comments",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "video": {
+            "type": "string",
+            "minLength": 15,
+            "maxLength": 500
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "required": [
+          "video"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/tiktok/profile",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "handle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "handle"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/tiktok/search",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "postedWithin": {
+            "type": "string",
+            "enum": [
+              "yesterday",
+              "this-week",
+              "this-month",
+              "last-3-months",
+              "last-6-months"
+            ]
+          },
+          "sortBy": {
+            "type": "string",
+            "enum": [
+              "relevance",
+              "most-liked",
+              "date-posted"
+            ]
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/tiktok/transcript",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "video": {
+            "type": "string",
+            "minLength": 15,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "video"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/tiktok/video",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "video": {
+            "type": "string",
+            "minLength": 15,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "video"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/tiktok/videos",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "handle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "handle"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/x/profile",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "handle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "handle"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/x/replies",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "post": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 500
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "post"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/x/search",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/youtube/channel-videos",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 500
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "channel"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/youtube/channel",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "channel"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/youtube/comments",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "video": {
+            "type": "string",
+            "minLength": 11,
+            "maxLength": 500
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "required": [
+          "video"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/youtube/search",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/youtube/transcript",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "video": {
+            "type": "string",
+            "minLength": 11,
+            "maxLength": 500
+          },
+          "language": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "video"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "sft",
+    "endpoint": "/free/youtube/video",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "free"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "video": {
+            "type": "string",
+            "minLength": 11,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "video"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "everyinfra",
+    "endpoint": "/xiaohongshu/comments",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.005556,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "stable"
+    },
+    "tags": [
+      "no-markup"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "page_token": {
+            "type": "string"
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "default",
+              "most_liked",
+              "newest"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "everyinfra",
+    "endpoint": "/xiaohongshu/note",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.005556,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "no-markup"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "everyinfra",
+    "endpoint": "/xiaohongshu/profile",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.005556,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "stable"
+    },
+    "tags": [
+      "no-markup"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "everyinfra",
+    "endpoint": "/xiaohongshu/search",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.005556,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "healthy"
+    },
+    "tags": [
+      "no-markup"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "date_range": {
+            "type": "string",
+            "enum": [
+              "any_time",
+              "last_1_year",
+              "last_24_hours",
+              "last_30_days",
+              "last_6_months",
+              "last_7_days"
+            ]
+          },
+          "content_type": {
+            "type": "string",
+            "enum": [
+              "all",
+              "image",
+              "video"
+            ]
+          },
+          "page_token": {
+            "type": "string"
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "most_collected",
+              "most_commented",
+              "most_liked",
+              "newest",
+              "relevance"
+            ]
+          },
+          "keyword": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "keyword"
+        ]
+      }
+    }
+  },
+  {
+    "provider": "everyinfra",
+    "endpoint": "/xiaohongshu/transcript",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.016667,
+        "currency": "USD"
+      }
+    },
+    "metrics": {
+      "status": "stable"
+    },
+    "tags": [
+      "no-markup"
+    ],
+    "input": {
+      "body": {
+        "properties": {
+          "extract": {
+            "type": "array"
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "chapters",
+              "quotes",
+              "selling_points",
+              "summary"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      }
+    }
+  }
+]

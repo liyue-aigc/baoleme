@@ -1,0 +1,46 @@
+{
+  "name": "baoleme",
+  "version": "2.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "build:cf": "node cloudflare/build.mjs",
+    "preview:cf": "npm run build:cf && wrangler dev --local --ip 127.0.0.1 --port 8787 --config wrangler.jsonc",
+    "deploy:cf": "npm run build:cf && wrangler deploy --config wrangler.jsonc --no-autoconfig --no-install-skills",
+    "package:cli": "npm run build:cf && npm run bundle:cli",
+    "bundle:cli": "node cli/package.mjs"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
+    "idb": "^8.0.4",
+    "lucide-react": "^1.96.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "fake-indexeddb": "^6.2.9",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "esbuild": "0.28.2"
+  },
+  "description": "爆了么 · Find breakout posts from small creators and study their opening hooks.",
+  "license": "MIT",
+  "homepage": "https://tools.liyue.io/topic",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liyue-aigc/baoleme.git"
+  }
+}

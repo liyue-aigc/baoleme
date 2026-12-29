@@ -1,0 +1,22 @@
+{
+  "name": "liyue-tools-topic",
+  "main": ".cloudflare/entry.ts",
+  "compatibility_date": "2026-01-15",
+  "workers_dev": false,
+  "preview_urls": false,
+  "upload_source_maps": false,
+  "observability": { "enabled": false },
+  "tsconfig": "tsconfig.json",
+  "assets": {
+    "directory": ".cloudflare/public",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": true
+  },
+  "ratelimits": [
+    { "name": "API_LIMIT", "namespace_id": "802401", "simple": { "limit": 120, "period": 60 } },
+    { "name": "META_LIMIT", "namespace_id": "802402", "simple": { "limit": 20, "period": 60 } },
+    { "name": "RUN_LIMIT", "namespace_id": "802403", "simple": { "limit": 60, "period": 60 } }
+  ]
+}

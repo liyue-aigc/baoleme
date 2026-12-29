@@ -1,0 +1,246 @@
+import {
+  isPaid,
+  platformOf,
+  type Job,
+  type OutlierItem,
+  type Payload,
+  type RequestSpec,
+  type Platform,
+} from '../model';
+
+type Dict = Record<string, unknown>;
+export const object = (x: unknown): Dict =>
+  x && typeof x === 'object' && !Array.isArray(x) ? (x as Dict) : {};
+export const array = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
+const str = (x: unknown) => (typeof x === 'string' ? x.trim() : '');
+const num = (x: unknown) =>
+  typeof x === 'number' && Number.isFinite(x)
+    ? x
+    : typeof x === 'string' && /^-?\d+(\.\d+)?$/.test(x)
+      ? Number(x)
+      : null;
+const idOf = (x: unknown) => str(x) || (typeof x === 'number' && Number.isSafeInteger(x) ? String(x) : '');
+const date = (x: unknown) => {
+  const ms = typeof x === 'number' ? x * 1000 : Date.parse(str(x));
+  return Number.isFinite(ms) && Math.abs(ms) <= 8.64e15 ? new Date(ms).toISOString() : null;
+};
+const domains: Record<Platform, string[]> = {
+  x: ['twitter.com', 'x.com'],
+  reddit: ['reddit.com', 'redd.it'],
+  youtube: ['youtube.com', 'youtu.be'],
+  tiktok: ['tiktok.com'],
+  douyin: ['douyin.com'],
+  xhs: ['xiaohongshu.com', 'xhslink.com'],
+};
+export function link(site: Platform, x: unknown): string {
+  try {
+    const url = new URL(str(x));
+    if (
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      domains[site].some((d) => url.hostname === d || url.hostname.endsWith('.' + d))
+    )
+      return url.href;
+  } catch {}
+  return '';
+}
+
+// Covers are loaded directly by the browser. Never proxy arbitrary URLs or attach credentials.
+export const cdns = [
+  'ytimg.com',
+  'youtube.com',
+  'redd.it',
+  'redditmedia.com',
+  'twimg.com',
+  'tiktokcdn.com',
+  'tiktokcdn-us.com',
+  'tiktokcdn-eu.com',
+  'tiktokcdn-in.com',
+  'tiktokcdn-eu.net',
+  'tiktokcdn-us.net',
+  'tiktokcdn.net',
+  'tiktok.com',
+  'byteimg.com',
+  'douyinpic.com',
+  'douyincdn.com',
+  'douyinstatic.com',
+  'xhscdn.com',
+  'xiaohongshu.com',
+];
+export function cover(raw: unknown) {
+  try {
+    const u = new URL(str(raw));
+    if (
+      u.protocol === 'https:' &&
+      !u.port &&
+      !u.username &&
+      !u.password &&
+      cdns.some((h) => u.hostname === h || u.hostname.endsWith('.' + h))
+    )
+      return u.href;
+  } catch {}
+  return undefined;
+}
+function socialCn(job: Job, raw: unknown, target: string): OutlierItem | null {
+  const r = object(raw),
+    id =
+      idOf(r.id) ||
+      link(platformOf(job), r.url).match(/\/(?:video|note|explore|discovery\/item)\/([a-zA-Z0-9_-]+)/)?.[1];
+  if (!id) return null;
+  const p = platformOf(job),
+    dy = p === 'douyin';
+  const url = link(p, r.url) || link(p, target);
+  const video = dy
+    ? r.media_type === 'video' || !!r.video_url || url.includes('/video/')
+    : r.is_video === true;
+  return {
+    platform: p,
+    id,
+    kind: video ? 'video' : 'post',
+    url,
+    authorId: idOf(r.author_id),
+    handle: str(r.author_red_id) || str(r.author_douyin_id),
+    name: str(r.author_name),
+    title: str(r.title),
+    text: str(r.text),
+    followers: num(r.author_follower_count),
+    views: dy ? (num(r.play_count) ?? num(r.view_count)) : null,
+    likes: num(r.like_count),
+    shares: num(r.share_count),
+    comments: num(r.comment_count),
+    saves: num(r.collect_count),
+    postedAt: date(r.posted_at),
+    duration: num(r.duration_seconds) ?? num(r.duration_sec),
+    thumbnail: cover(r.cover_image_url ?? r.image_url ?? r.cover_url),
+    fetchedAt: Date.now(),
+    detail: !job.endsWith('.search'),
+    preview: job === 'xhs.search',
+  };
+}
+
+function one(job: Job, target: string, raw: unknown): OutlierItem | null {
+  const r = object(raw),
+    platform = platformOf(job);
+  if (platform === 'douyin' || platform === 'xhs') return socialCn(job, raw, target);
+  const article = job === 'x.article',
+    reddit = platform === 'reddit',
+    x = platform === 'x';
+  const a = object(platform === 'youtube' ? r.channel : r.author);
+  const postId = target.match(/\/status\/(\d+)/)?.[1] || '';
+  const id = (article ? postId : '') || idOf(r.id) || (x ? postId : '');
+  if (!id) return null;
+  const handle = str(a.handle) || str(r.authorUsername) || str(r.authorHandle);
+  const url =
+    (article ? link('x', target) : '') ||
+    link(platform, r.url) ||
+    (x
+      ? postId
+        ? link('x', target)
+        : 'https://x.com/' +
+          (handle ? encodeURIComponent(handle) : 'i/web') +
+          '/status/' +
+          encodeURIComponent(id)
+      : '');
+  const text = article
+    ? array(r.contentBlocks)
+        .map((block) => str(object(block).text))
+        .filter(Boolean)
+        .join('\n\n') || str(r.previewText)
+    : str(r.text);
+  const likes = num(r.likes) ?? num(r.likeCount);
+  const views = num(r.views) ?? num(r.viewCount);
+  const shares = num(r.shares) ?? num(r.retweetCount) ?? num(r.retweets) ?? num(r.reposts);
+  return {
+    id,
+    platform,
+    kind: article ? 'article' : x || reddit ? 'post' : 'video',
+    url,
+    authorId: idOf(a.id) || idOf(r.authorId) || handle,
+    handle,
+    name: str(a.displayName) || str(a.name) || str(r.authorName) || handle,
+    title: str(r.title),
+    thumbnail: cover(r.thumbnailUrl),
+    preview: article && !array(r.contentBlocks).some((v) => str(object(v).text)),
+    text,
+    board: str(r.subreddit) || undefined,
+    followers: num(a.followers) ?? num(r.authorFollowers),
+    views,
+    likes,
+    shares,
+    comments: num(r.comments) ?? num(r.replyCount) ?? num(r.replies),
+    postedAt: date(r.postedAt ?? r.createdUtc),
+    fetchedAt: Date.now(),
+    duration: num(r.durationSeconds),
+    detail: job.endsWith('.post') || job.endsWith('.video') || job === 'x.tweet' || article,
+  };
+}
+
+export function normalize(req: RequestSpec, output: unknown): Payload {
+  const { job, target } = req;
+  const data = object(output),
+    cn = job.startsWith('douyin.') || job.startsWith('xhs.'),
+    infra = data.results ?? object(data.data).results ?? data.data ?? output,
+    o = cn ? object(Array.isArray(infra) ? infra[0] : infra) : isPaid(job) ? object(data.data) : data;
+  if (job.endsWith('.profile') || job === 'x.publicprofile' || job === 'reddit.user')
+    return {
+      profile: {
+        handle: str(o.handle) || str(o.red_id),
+        name: str(o.displayName) || str(o.nickname),
+        followers: num(o.followers) ?? num(o.follower_count),
+      },
+    };
+  if (job.endsWith('.transcript')) {
+    const transcript = array(o.segments)
+      .flatMap((s) => {
+        const a = object(s),
+          startMs = cn && num(a.start) != null ? Math.round(Number(a.start) * 1000) : num(a.startMs),
+          durationMs =
+            cn && num(a.end) != null && startMs != null
+              ? Math.round(Number(a.end) * 1000) - startMs
+              : num(a.durationMs),
+          text = str(a.text);
+        return startMs !== null && durationMs !== null && durationMs > 0 && startMs >= 0 && text
+          ? [{ startMs, durationMs: Math.max(durationMs, 1), text }]
+          : [];
+      })
+      .sort((a, b) => a.startMs - b.startMs);
+    return {
+      transcript,
+      fullText:
+        str(o.text) ||
+        array(o.segments)
+          .map((x) => str(object(x).text))
+          .filter(Boolean)
+          .join(' '),
+    };
+  }
+  if (job.endsWith('.comments') || job === 'x.replies') {
+    const comments = array(
+      cn ? infra : job === 'x.replies' ? (o.replies ?? o.posts) : isPaid(job) ? o.items : o.comments,
+    )
+      .map((v, i) => {
+        const c = object(v);
+        return {
+          id: idOf(c.id) || String(i),
+          handle: str(object(c.author).handle) || str(c.authorHandle) || str(c.author_name),
+          text: str(c.text),
+          likes: num(c.likes) ?? num(c.likeCount) ?? num(c.like_count),
+        };
+      })
+      .filter((c) => c.text)
+      .sort((a, b) => (b.likes ?? -Infinity) - (a.likes ?? -Infinity))
+      .slice(0, 5);
+    return { comments };
+  }
+  let rows: unknown[] = [o];
+  if (cn) rows = Array.isArray(infra) ? infra : [o];
+  else if (job === 'x.index') rows = array(o.posts);
+  else if (job === 'x.search') rows = array(o.items);
+  else if (job === 'x.history') rows = array(o.tweets);
+  else if (job === 'reddit.search' || job === 'reddit.board') rows = array(o.posts);
+  else if (job.endsWith('.history') || job.endsWith('.search')) rows = array(o.videos);
+  const items = rows.map((r) => one(job, target, r)).filter((t): t is OutlierItem => !!t);
+  return { items };
+}
