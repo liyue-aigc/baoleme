@@ -133,7 +133,7 @@ function Entry({ r, a }: { r: Item; a: Actions }) {
 function cell(r: Item, c: Order, now: number) {
   if (c === 'ratio')
     return (
-      <span title={ratioHint(r)} className="ratio">
+      <span title={ratioHint(r)} className={missing(r).length ? 'ratio na' : 'ratio'}>
         {times(r)}
       </span>
     );
@@ -166,7 +166,7 @@ function Stats({ r }: { r: Item }) {
       <span>
         {r.kind === 'video' ? tr("播放") : tr("浏览")} {compact(r.views)}
       </span>
-      <span className="ratio">{times(r)}</span>
+      <span className={missing(r).length ? 'ratio na' : 'ratio'}>{times(r)}</span>
     </div>
   );
 }
@@ -318,7 +318,7 @@ export function Incomplete({
 }) {
   return (
     <Modal title={tr("数据不全")} close={close}>
-      <p className="dim">{tr("以下内容未计入低粉榜。点开可以查看原文及可用的补全操作。")}</p>
+      <p className="dim">{tr("这些内容已在列表显示。点开可查看原文，或补全缺失的数据。")}</p>
       {list.map((r) => (
         <button key={uid(r)} className="missing-row" onClick={() => choose(r)}>
           <b><PostText text={title(r)} /></b>
@@ -340,7 +340,7 @@ export function Footer({ count, missing, help }: { count: number; missing: () =>
       {count > 0 && (
         <button onClick={missing}>
           <FileSearch size={15} />
-          {tr('{0} 条数据不全，未计入榜单', count)}
+          {tr('{0} 条待核实，已在列表显示', count)}
         </button>
       )}
     </footer>
@@ -353,6 +353,7 @@ export function Details({
   a,
   close,
   act,
+  limited,
   busy,
   message,
 }: {
@@ -361,6 +362,7 @@ export function Details({
   a: Actions;
   close: () => void;
   act: (s: RequestSpec) => void;
+  limited: boolean;
   busy: boolean;
   message: string;
 }) {
@@ -435,14 +437,16 @@ export function Details({
         : xhs
           ? tr("笔记首句")
           : tr("帖子首句");
+  const needsQuote = (s: RequestSpec) =>
+    isPaid(s.job) || limited;
   const btn = (s: RequestSpec, label = labels[s.job] as string) => (
     <button
       key={s.job}
-      className={'btn mini ' + (isPaid(s.job) ? 'paid-action' : '')}
+      className={'btn mini ' + (needsQuote(s) ? 'paid-action' : '')}
       disabled={busy}
       onClick={() => act(s)}
     >
-      {label} · {isPaid(s.job) ? tr("查价后确认") : '$0.00'}
+      {label} · {isPaid(s.job) ? tr("查价后确认") : limited ? tr("是否付费继续？") : '$0.00'}
     </button>
   );
   const comment: RequestSpec | undefined =
@@ -555,7 +559,7 @@ export function Details({
         {video && raw && !d.cues.length && !r.example && (
           <p className="hint">{tr("没有可靠时间戳，仅摘录开头。")}</p>
         )}
-        {video && !r.example && r.transcript === undefined && (
+        {video && p !== 'x' && !reddit && !r.example && r.transcript === undefined && (
           <div className="task-row">
             {btn(
               {
@@ -583,7 +587,7 @@ export function Details({
       <div className="section metrics">
         <div className="line">
           <h3>{reddit ? tr("社区讨论") : tr("传播表现")}</h3>
-          {!reddit && !xhs && <b className="ratio">{times(r)}</b>}
+          {!reddit && !xhs && <b className={missing(r).length ? 'ratio na' : 'ratio'}>{times(r)}</b>}
         </div>
         <div className="metrics-list">
           {num.map(([k, n]) => (
@@ -620,7 +624,7 @@ export function Details({
               .map((t) => btn(t))}
             {reddit && !r.detail && btn({ job: 'reddit.post', target: r.url || r.id })}
             {p === 'x' && !r.detail && r.url && btn({ job: 'x.tweet', target: r.url })}
-            {p === 'x' &&
+            {p === 'x' && !limited &&
               r.handle &&
               r.followers === null &&
               btn({ job: 'x.profile', target: r.handle }, tr("扩展查作者"))}
@@ -651,7 +655,7 @@ export function Details({
           ) : (
             <p className="hint">{tr("未返回可展示的评论。")}</p>
           )}
-          {p === 'x' && r.url && (
+          {p === 'x' && !limited && r.url && (
             <div className="task-row">{btn({ job: 'x.comments', target: r.url }, tr("扩展回复"))}</div>
           )}
         </div>

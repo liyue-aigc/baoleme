@@ -24,7 +24,7 @@ npm run dev
 | `npm install -g ./dist/baoleme.tgz` | 在本机安装刚构建的版本 |
 | `npm run build:cf` | 生成独立的 Cloudflare Worker 入口和前端静态文件 |
 
-可选的浏览器测试使用 Python、Playwright 和 Chrome。在本机服务运行时执行 `python tests/ui_smoke.py`，所有 Monid 请求都会在测试浏览器内拦截。`BENCH_URL` 可以指定其他测试地址。
+可选的浏览器测试使用 Python、Playwright 和 Chrome。在本机服务运行时分别执行 `python tests/ui_smoke.py` 和 `python tests/continuation_smoke.py`，所有 Monid 请求都会在测试浏览器内拦截。`BENCH_URL` 可以指定其他测试地址。
 
 ## 修改与自部署
 

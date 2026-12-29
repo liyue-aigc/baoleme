@@ -38,7 +38,7 @@ def main():
             page.get_by_role("button",name=name,exact=True).first.click()
         page.goto(os.getenv("BENCH_URL","http://127.0.0.1:3000/"),wait_until="domcontentloaded")
         css("tbody tr").wait_for()
-        assert page.locator("tbody tr").count()==12
+        assert page.locator("tbody tr").count()==14
         assert page.evaluate("[...document.querySelectorAll('tbody tr')].filter(el=>el.getBoundingClientRect().bottom<=innerHeight).length")>=6
         assert "128.0" in css("tbody .ratio").inner_text()
         css("tbody .mark").click()
@@ -57,15 +57,14 @@ def main():
         assert page.locator("tbody tr").count()==1
         page.keyboard.press("Escape")
         tab("卡片视图")
-        assert page.locator(".cards article").count()==12
+        assert page.locator(".cards article").count()==14
         tab("列表视图")
         css(".filter-group button:nth-child(2)").click()
         css("#pop input").fill("500")
         click("确定")
-        css(".empty").wait_for()
-        assert page.locator("tbody tr").count()==0
-        click("放宽到 128 倍")
-        css("tbody tr").wait_for()
+        assert page.locator("tbody tr").count()==2
+        assert page.locator("tbody .ratio").all_inner_texts()==["N/A","N/A"]
+        assert "0 条达标" in css("#subhead").inner_text()
         css(".filter-group button:nth-child(2)").click()
         click("10 倍以上")
         for w in (375,414):

@@ -1,6 +1,7 @@
 import { array, normalize, object } from './normalizers';
 import {
   isPaid,
+  isSocialPaid,
   labels,
   type Job,
   type PaidJob,
@@ -36,6 +37,24 @@ const free: Record<FreeJob, string> = {
   'youtube.transcript': '/free/youtube/transcript',
 };
 const paid: Record<PaidJob, [string, string]> = {
+  'youtube.paid.search': ['/youtube.search', 'youtube search videos by keyword'],
+  'youtube.paid.profile': ['/youtube.channel', 'youtube channel profile info'],
+  'youtube.paid.history': ['/youtube.channel_videos', 'youtube channel videos user videos'],
+  'youtube.paid.video': ['/youtube.video', 'youtube single video metadata by url view count likes'],
+  'youtube.paid.transcript': ['/youtube.video_transcript', 'youtube video details and transcript'],
+  'youtube.paid.comments': ['/youtube.video_comments', 'youtube video comments'],
+  'tiktok.paid.search': ['/tiktok.search_keyword', 'tiktok search videos by keyword'],
+  'tiktok.paid.profile': ['/tiktok.profile', 'tiktok channel profile info'],
+  'tiktok.paid.history': ['/tiktok.profile_videos', 'tiktok channel videos user videos'],
+  'tiktok.paid.video': ['/tiktok.video', 'tiktok video details by url views likes comments'],
+  'tiktok.paid.transcript': ['/tiktok.video_transcript', 'tiktok video details and transcript'],
+  'tiktok.paid.comments': ['/tiktok.video_comments', 'tiktok video comments'],
+  'reddit.paid.search': ['/reddit.search', 'reddit search posts by keyword'],
+  'reddit.paid.post': ['/reddit.post', 'reddit post detail and comments'],
+  'reddit.paid.board': ['/reddit.subreddit_posts', 'reddit subreddit posts'],
+  'reddit.paid.user': ['/reddit.profile', 'reddit user profile'],
+  'reddit.paid.comments': ['/reddit.post_comments', 'reddit post detail and comments'],
+
   'douyin.search': [
     '/douyin/billboard_low_fan_explosion',
     'Douyin low fan explosion billboard small accounts',
@@ -73,7 +92,7 @@ export function identify(job: unknown): Job {
 }
 function endpoint(job: Job) {
   return isPaid(job)
-    ? { provider: job.startsWith('x.') ? 'anyapi' : 'everyinfra', endpoint: paid[job][0] }
+    ? { provider: job.startsWith('x.') || isSocialPaid(job) ? 'anyapi' : 'everyinfra', endpoint: paid[job][0] }
     : { provider: 'sft', endpoint: free[job] };
 }
 export function parseSpec(data: Dict): RequestSpec {
@@ -107,6 +126,19 @@ export function parseSpec(data: Dict): RequestSpec {
     throw new Problem('请使用保留原始参数的小红书笔记完整链接。');
   if (job === 'xhs.profile' && !/^[a-zA-Z0-9_-]{1,100}$/.test(target))
     throw new Problem('需要有效的小红书用户 ID。');
+  if (isSocialPaid(job)) {
+    const valid = job.endsWith('.search') ||
+      (/^youtube\.paid\.(profile|history)$/.test(job) && /^@?[\p{L}\p{N}._-]{1,100}$/u.test(target)) ||
+      (/^youtube\.paid\.(comments|video|transcript)$/.test(job) && /^[\w-]{6,24}$/.test(target)) ||
+      (/^tiktok\.paid\.(profile|history)$/.test(job) && /^@?[\w.-]{1,64}$/.test(target)) ||
+      (job === 'tiktok.paid.video' && /^\d{5,24}$/.test(target)) ||
+      (/^tiktok\.paid\.(comments|transcript)$/.test(job) &&
+        /^https:\/\/(?:www\.)?tiktok\.com\/@[\w.-]+\/video\/\d{5,24}\/?$/.test(target)) ||
+      (/^reddit\.paid\.(user|board)$/.test(job) && /^[\w-]{1,64}$/.test(target)) ||
+      (/^reddit\.paid\.(post|comments)$/.test(job) && (/^(?:t3_)?[a-zA-Z0-9]+$/.test(target) ||
+        /^https:\/\/(?:www\.|old\.)?reddit\.com\/(?:r\/[\w-]+\/)?comments\/[a-zA-Z0-9]+(?:\/[^\s?#]*)?(?:[?#].*)?$/.test(target)));
+    if (!valid) throw new Problem('请填写有效的检索词、账号或原帖链接。');
+  }
   const take = job === 'x.search' ? Number(data.take ?? 20) : undefined;
   if (take !== undefined && (!Number.isInteger(take) || take < 1 || take > 20))
     throw new Problem('单页展示上限为 1 到 20 条。');
@@ -214,7 +246,7 @@ export function quoteFromInspect(job: PaidJob, info: Dict): Quote {
   const p = object(info.price),
     input = object(object(info.input).body);
   const props = object(input.properties);
-  if (!job.startsWith('x.')) {
+  if (!job.startsWith('x.') && !isSocialPaid(job)) {
     const micros = money(p.amount);
     if (
       info.provider !== 'everyinfra' ||
@@ -264,7 +296,7 @@ export function quoteFromInspect(job: PaidJob, info: Dict): Quote {
     !props.route ||
     array(info.tags).includes('free')
   )
-    throw new Problem('当前没有可锁定单次费用的 X 线路，已停止执行。', 409);
+    throw new Problem(isSocialPaid(job) ? '未能锁定固定单价，已拒绝执行。' : '当前没有可锁定单次费用的 X 线路，已停止执行。', 409);
   const routes = array(object(props.route).enum);
   const variants = array(p.variants)
     .flatMap((v) => {
@@ -287,14 +319,14 @@ export function quoteFromInspect(job: PaidJob, info: Dict): Quote {
     .sort((a, b) => a.micros - b.micros || a.route.localeCompare(b.route));
   const best = variants[0];
   if (!best) throw new Problem('当前线路均无法保证单次报价，未提交请求。', 409);
-  const pages = job === 'x.search' || job === 'x.history' || job === 'x.comments';
+  const pages = /\.(search|history|comments|board)$/.test(job);
   if (pages && !props.pages) throw new Problem('接口分页规则已变化，请重新核实。', 409);
   return {
     job,
     ...endpoint(job),
     ...best,
     per: pages ? 'page' : 'item',
-    approx: pages ? (job === 'x.comments' ? 36 : 20) : null,
+    approx: pages && !isSocialPaid(job) ? (job === 'x.comments' ? 36 : 20) : null,
     expires: Date.now() + 120_000,
   };
 }
@@ -310,6 +342,8 @@ export function approve(req: RequestSpec, consent: unknown, current: Quote) {
     q.endpoint !== current.endpoint ||
     q.route !== current.route ||
     q.micros !== current.micros ||
+    q.per !== current.per ||
+    q.approx !== current.approx ||
     typeof q.expires !== 'number' ||
     q.expires < Date.now() ||
     q.expires > Date.now() + 125000
@@ -320,6 +354,37 @@ export function paidInput(req: RequestSpec, q: Quote) {
   const t = req.target,
     common = { route: q.route, max_cost_usd: q.micros / 1e6 };
   switch (req.job) {
+    case 'youtube.paid.search':
+      return { ...common, query: t, pages: 1 };
+    case 'tiktok.paid.search':
+      return { ...common, query: t, pages: 1, sortBy: 'most-liked', datePosted: 7 };
+    case 'reddit.paid.search':
+      return { ...common, query: t, pages: 1, sort: 'new', timeframe: 'week' };
+    case 'youtube.paid.profile':
+    case 'youtube.paid.history':
+      return { ...common, ...(/^UC[\w-]{20,}$/.test(t) ? { channelId: t } : { handle: t.replace(/^@/, '') }),
+        ...(req.job.endsWith('history') ? { pages: 1 } : {}) };
+    case 'tiktok.paid.profile':
+    case 'tiktok.paid.history':
+      return { ...common, handle: t.replace(/^@/, ''), ...(req.job.endsWith('history') ? { pages: 1 } : {}) };
+    case 'youtube.paid.video':
+    case 'youtube.paid.transcript':
+    case 'tiktok.paid.video':
+      return { ...common, id: t };
+    case 'youtube.paid.comments':
+      return { ...common, url: 'https://www.youtube.com/watch?v=' + t, pages: 1 };
+    case 'tiktok.paid.comments':
+      return { ...common, url: t, pages: 1 };
+    case 'tiktok.paid.transcript':
+      return { ...common, url: t };
+    case 'reddit.paid.user':
+      return { ...common, username: t };
+    case 'reddit.paid.board':
+      return { ...common, subreddit: t, sort: 'new', pages: 1 };
+    case 'reddit.paid.post':
+    case 'reddit.paid.comments':
+      return { ...common, ...(t.startsWith('https://') ? { url: t } : { id: t }),
+        ...(req.job.endsWith('comments') ? { pages: 1 } : {}) };
     case 'douyin.search':
       return { keyword: t, time_window: '1d' };
     case 'xhs.search':

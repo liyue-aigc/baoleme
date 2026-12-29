@@ -44,9 +44,9 @@ To switch keys, open the panel again and choose **Save new key**. **Disconnect &
 
 Suppose you're making a video about AI filmmaking. Click **+** next to **Keywords**, add `AI video`, select it, then click **Free scan**. Try a phrase your audience would actually use.
 
-- Press `/` to search the current list by title or creator. Use a followed keyword and scan to fetch new posts.
-- Free scans cover TikTok, YouTube and Reddit. Open **Reddit trends** for community posts.
-- Start with **Followers ≤ 10K** and **Ratio ≥ 10×**. If nothing matches, try 3× or inspect **Missing data**. Check the post date and the creator’s recent work before drawing conclusions.
+- Select **YouTube**, **TikTok** or **Reddit trends** first. Searches and follow-up requests stay on that platform. **All platforms** scans all three. Reddit posts have their own view.
+- Press `/` to focus search. Typing filters local results. Click **Free scan** to fetch that phrase. An empty box uses the selected keyword or all followed keywords.
+- Defaults are **Followers ≤ 10K** and **Ratio ≥ 10×**. If the follower count is zero or a metric is missing, the post stays visible with an `N/A` ratio and counts separately as unverified. Known limits still apply.
 
 ### 3. Read the opening and follow-up
 
@@ -58,7 +58,9 @@ On live posts, choose **Get captions** or **Get comments** when available. Relia
 
 ### 4. Keep useful ideas
 
-Click the bookmark icon to add an item to **Saved**. Click the update time below the heading to revisit earlier scans. **Free usage** opens the ledger, pending runs and optional hourly refresh while the app is open. If rate limited, wait for the countdown. After a timeout, check the original run before submitting again.
+Bookmark posts in **Saved**. Click the update time to open older scans. Open **Free usage** to check charges or enable hourly refresh.
+
+**Out of free calls?** Saved results and valid cache entries remain available. Choose **Wait for free quota**, or pick one unfinished action and click **Check paid price**. Review the platform, target, endpoint and maximum charge before confirming. Each approval covers one action. Profile, transcript and comment requests need separate approvals. Cancelling, checking prices and auto-refresh never trigger paid calls. After a timeout, check the original request in the ledger first.
 
 ## Read posts in English
 

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ChevronDown, RefreshCw, Search, Square, X } from 'lucide-react';
 import {
   Engine,
+  RequestError,
   errorOf,
   keySlot,
   restoreSession,
@@ -14,10 +15,12 @@ import {
   saveItems,
   savedItems,
 } from '@/lib/browser';
+import { alternative, type Alternative, type Unfinished } from '@/lib/continuation';
 import { budget, HOUR } from '@/lib/quota';
 import { applyData, presets, scan, type Progress } from '@/lib/radar';
 import {
   isPaid,
+  isSocialPaid,
   labels,
   uid,
   localDay,
@@ -40,6 +43,7 @@ import {
   Archive,
   SearchPanel,
   Confirm,
+  ContinuePanel,
   AddTopic,
   Spinner,
   type SearchJob,
@@ -101,6 +105,7 @@ export default function Workbench() {
   const [panel, open] = useState<Panel>(null),
     [row, inspect] = useState<Item | null>(null),
     [fromMissing, setFromMissing] = useState(false);
+  const [choices, setChoices] = useState<Alternative[]>([]);
   const [pay, ask] = useState<Payment | null>(null),
     [init, mode] = useState<SearchJob>('x.search');
   const [busy, pending] = useState(false),
@@ -123,12 +128,13 @@ export default function Workbench() {
   );
   const quote = useCallback((job: PaidJob) => engine.offer(job), [engine]);
   const usage = useMemo(() => budget(entries, now), [entries, now]);
-  const restore = useCallback(async (next: string) => {
+  const restore = useCallback(async (next: string, initial?: { page: Page; site: Site; query: string; topic: string }) => {
     const current = ++version.current;
     aliveScope.current = next;
     ready(false);
     open(null);
     ask(null);
+    setChoices([]);
     inspect(null);
     setScans([]);
     setEntries([]);
@@ -139,11 +145,15 @@ export default function Workbench() {
     mask(next ? sessionStorage.getItem(keySlot)?.slice(-4) || '' : '');
     setDay('');
     chooseArchive('');
-    choosePage('home');
-    chooseSite('all');
-    follow('');
-    search('');
-    sort('ratio');
+    if (next && initial)
+      sessionStorage.setItem('blm.selection.' + next, initial.page === 'home' ? initial.site : initial.page);
+    const lastSite = next && sessionStorage.getItem('blm.selection.' + next);
+    choosePage(lastSite === 'reddit' ? 'reddit' : lastSite === 'stars' || lastSite === 'paid' ? lastSite : 'home');
+    chooseSite(lastSite === 'youtube' || lastSite === 'tiktok' || lastSite === 'x' ||
+      lastSite === 'douyin' || lastSite === 'xhs' ? lastSite : 'all');
+    follow(initial?.topic || '');
+    search(initial?.query || '');
+    sort(lastSite === 'reddit' ? 'score' : lastSite === 'xhs' ? 'likes' : lastSite === 'stars' ? 'saved' : 'ratio');
     direction(-1);
     try {
       const [data, fav, example] = await Promise.all([
@@ -212,6 +222,12 @@ export default function Workbench() {
     write('tags', v);
   }
   function selectSite(p: Site, next = page) {
+    // In-flight calls finish and are recorded. Never issue more calls for a tab the user left.
+    if (progress && (p !== site || next !== page)) {
+      interrupt.current = true;
+      stop(true);
+    }
+    if (scope) sessionStorage.setItem('blm.selection.' + scope, next === 'home' ? p : next);
     chooseSite(p);
     say('');
     sort(
@@ -251,17 +267,12 @@ export default function Workbench() {
     say('');
     if (id) {
       const s = scans.find((s) => s.id === id);
-      const forPage =
-        s?.kind === 'free'
-          ? s.items.length && s.items.every((r) => r.platform === 'reddit')
-            ? 'reddit'
-            : 'home'
-          : 'paid';
+      const first = s?.items[0]?.platform;
+      const single = first && s?.items.every((r) => r.platform === first) ? first : 'all';
+      const forPage = single === 'reddit' ? 'reddit' :
+        s && ['douyin', 'xhs', 'x'].includes(s.kind) ? 'paid' : 'home';
       choosePage(forPage);
-      selectSite(
-        s?.kind === 'free' ? (s.items.every((r) => r.platform === 'x') ? 'x' : 'all') : s?.kind || 'all',
-        forPage,
-      );
+      selectSite(single === 'reddit' ? 'all' : single, forPage);
       follow('');
       search('');
     }
@@ -271,7 +282,7 @@ export default function Workbench() {
       (s) =>
         s.items.length &&
         (!archive || s.id === archive) &&
-        (page !== 'paid' || s.kind !== 'free') &&
+        (page !== 'paid' || ['x', 'douyin', 'xhs'].includes(s.kind)) &&
         s.items.some((r) =>
           page === 'reddit'
             ? r.platform === 'reddit'
@@ -352,19 +363,28 @@ export default function Workbench() {
     open: (r: Item) => showRow(r),
     now,
   };
+  function offerAlternatives(remaining: Unfinished[]) {
+    const options = remaining.map(alternative).filter((o): o is Alternative => !!o);
+    if (options.length) setChoices(options);
+    else (remaining[0]?.row && row ? tell : say)(tr("缺少有效链接，无法查询对应的付费线路。请等待免费额度恢复。"));
+  }
+  const social = page === 'reddit' ? 'reddit' : page === 'home' &&
+    (site === 'youtube' || site === 'tiktok' || site === 'all') ? site : undefined;
   async function startFree(index = false, one?: string, automatic = false) {
     if (!scope) {
       open('key');
       return;
     }
-    if (lock.current) return;
-    const keywords = one ? [one] : automatic ? tags : topic ? [topic] : tags;
+    if (lock.current || (!index && !social)) return;
+    const typed = automatic ? '' : query.trim();
+    const term = one || typed || topic;
+    const keywords = term ? [term] : tags;
+    if (typed && topic && typed !== topic) follow('');
     if (!keywords.length) {
       if (!automatic) open('add');
       return;
     }
-    if (!usage.remaining) {
-      open(null);
+    if (!usage.remaining && (automatic || usage.siteLimited)) {
       say(usage.reason);
       return;
     }
@@ -400,23 +420,26 @@ export default function Workbench() {
         engine,
         keywords,
         includeIndex: index,
+        platform: social,
         cap,
         min: multiple,
         stop: () => interrupt.current,
         progress: show,
         onSave: (s) => {
           saved = s;
+          updateScan(s);
         },
       });
       rememberRow();
       if (saved) {
         updateScan(saved);
-        if (!automatic) {
+        if (!automatic && !interrupt.current) {
           chooseArchive('');
           setDay('');
         }
       }
       if (!automatic || !r.scan.complete) say(r.message);
+      if (!automatic && !interrupt.current && r.skipped.length) offerAlternatives(r.skipped);
     } catch (err) {
       if (saved) updateScan(saved);
       say(errorOf(err));
@@ -433,6 +456,11 @@ export default function Workbench() {
       !loaded ||
       !scope ||
       !auto ||
+      !social ||
+      !!query.trim() ||
+      choices.length > 0 ||
+      !!archive ||
+      (!!day && day !== today) ||
       lock.current ||
       panel ||
       row ||
@@ -517,7 +545,7 @@ export default function Workbench() {
           );
         } else if (result.items) {
           const p = platformOf(s.job);
-          record.kind = isPaid(s.job) && (p === 'douyin' || p === 'xhs' || p === 'x') ? p : 'free';
+          record.kind = isPaid(s.job) ? p : 'free';
           record.keywords.push(s.target);
           const map = new Map(record.items.map((r) => [uid(r), r]));
           result.items.forEach((r) => map.set(uid(r), { ...r, keyword: s.target }));
@@ -526,13 +554,14 @@ export default function Workbench() {
           const copy = { ...record, keywords: [...record.keywords] };
           await saveScan(copy);
           updateScan(copy);
-          const newPage = record.kind === 'free' ? 'home' : 'paid';
+          const continuation = isSocialPaid(s.job);
+          const newPage = p === 'reddit' ? 'reddit' : continuation || record.kind === 'free' ? 'home' : 'paid';
           choosePage(newPage);
-          selectSite(p, newPage);
+          selectSite(p === 'reddit' ? 'all' : p, newPage);
           setDay(record.day);
-          chooseArchive(record.id);
-          search('');
-          follow('');
+          chooseArchive(continuation ? '' : record.id);
+          if (!continuation || query.trim() !== s.target) search('');
+          if (!continuation || topic !== s.target) follow('');
           n = record.items.length;
           used = record.calls;
           say(
@@ -543,6 +572,8 @@ export default function Workbench() {
       }
     } catch (e) {
       hint((used ? tr('已保留 {0} 条。', n) : '') + errorOf(e));
+      if (!price && !task.previous && e instanceof RequestError && e.switchable)
+        offerAlternatives([{ request: task.requests[0], row: item }]);
     } finally {
       ask(null);
       lock.current = false;
@@ -625,7 +656,7 @@ export default function Workbench() {
     setFilter(homeDefaults);
     chooseArchive('');
     setDay('');
-    selectSite('all');
+    selectSite(site);
   }
   return (
     <ReadingLanguage key={scope + language} code={language} active={!!scope}>
@@ -675,8 +706,9 @@ export default function Workbench() {
                 )}
                 <i />
                 <span>
-                  {list.length}
-                  {hint}
+                  {strict && incomplete.length
+                    ? tr('{0} 条达标 · {1} 条待核实', list.length - incomplete.length, incomplete.length)
+                    : list.length + hint}
                 </span>
               </div>
             </div>
@@ -697,19 +729,21 @@ export default function Workbench() {
                 page !== 'stars' && (
                   <button
                     className="btn primary"
-                    disabled={!loaded || busy || (!extension && !!delay)}
+                    disabled={!loaded || busy || usage.siteLimited}
                     onClick={action}
                   >
-                    {busy ? <Spinner /> : extension ? <Search size={16} /> : <RefreshCw size={16} />}
+                    {busy ? <Spinner /> : extension || delay ? <Search size={16} /> : <RefreshCw size={16} />}
                     {extension
                       ? isDomestic
                         ? nextJob === 'douyin.search'
                           ? tr("查抖音榜")
                           : tr("搜索笔记")
                         : tr("新搜索")
-                      : site === 'x'
-                        ? tr("查公开索引")
-                        : tr("免费更新")}
+                      : delay && !usage.siteLimited
+                        ? tr("是否付费继续？")
+                        : site === 'x'
+                          ? tr("查公开索引")
+                          : tr("免费更新")}
                   </button>
                 )
               )}
@@ -832,7 +866,7 @@ export default function Workbench() {
                             : extension
                               ? tr("查看报价")
                               : tags.length
-                                ? tr("免费更新")
+                                ? delay && !usage.siteLimited ? tr("是否付费继续？") : tr("免费更新")
                                 : tr("添加关键词")
                 }
                 act={
@@ -860,7 +894,7 @@ export default function Workbench() {
           masked={masked}
           save={(next) => {
             say('');
-            void restore(next);
+            void restore(next, demo && next ? { page, site, query, topic } : undefined);
           }}
         />
       )}
@@ -900,7 +934,7 @@ export default function Workbench() {
           <div className="rule">
             <strong>{tr("账号门槛与传播倍数分别判断")}</strong>
             <p>
-              {tr("默认 1 至 10,000 粉，播放量或浏览量除以粉丝数至少 10 倍。按原始数值筛选，列表显示一位小数。粉丝为零或数据缺失的内容不计入榜单。")}
+              {tr("默认 1 至 10,000 粉，播放量或浏览量至少为粉丝数的 10 倍。粉丝为零或缺少关键数据时，倍数显示 N/A，内容保留在列表中，单列为待核实。")}
             </p>
           </div>
           <div className="rule">
@@ -920,10 +954,11 @@ export default function Workbench() {
       {panel === 'search' && (
         <SearchPanel
           init={init}
-          topic={topic || query}
+          topic={query.trim() || topic}
           quote={quote}
           close={close}
           send={(requests, q) => void request({ requests }, q)}
+          limited={!usage.remaining && !usage.siteLimited}
           free={(word) => void startFree(true, word)}
         />
       )}
@@ -937,8 +972,21 @@ export default function Workbench() {
             if (fromMissing) open('missing');
           }}
           act={(s) => request({ requests: [s], row })}
+          limited={!usage.remaining && !usage.siteLimited}
           busy={busy}
           message={detailMessage}
+        />
+      )}
+      {choices.length > 0 && (
+        <ContinuePanel
+          options={choices}
+          reason={usage.reason}
+          close={() => setChoices([])}
+          offer={({ request: spec, row: item }) => {
+            setChoices([]);
+            if (item && !row) showRow(item);
+            void request({ requests: [spec], row: item });
+          }}
         />
       )}
       {pay && (

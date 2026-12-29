@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkedFree, quoteFromInspect, paidInput, approve, parseSpec, run } from '../lib/monid/client';
 import { cover, normalize } from '../lib/monid/normalizers';
-import { combine, filterFeed, homeDefaults, type Selection } from '../lib/feed';
+import { combine, compact, times, filterFeed, homeDefaults, type Selection } from '../lib/feed';
 import { budget } from '../lib/quota';
 import { ratio, missing, relax } from '../lib/metrics';
 import { breakdown } from '../lib/hooks/analyzer';
@@ -53,11 +53,20 @@ test('默认榜单按真实粉播比和粉丝上限分别判断，四舍五入�
   );
   assert.equal(filterFeed(data, { ...settings, multiple: 1 }).list.length, 3);
 });
-test('粉丝未知、为零或缺播放不借用点赞，零命中只能主动放宽', () => {
+test('粉丝未知、为零或缺播放直接展示，倍数为 N/A，不借用点赞或忽略已知的粉丝上限', () => {
   const data = [sample(null, 1000), sample(0, 1000), sample(20, null), sample(500, 19800)];
   const result = filterFeed(data, { ...settings, multiple: 50, cap: 1000 });
   assert.equal(result.incomplete.length, 3);
-  assert.equal(result.list.length, 0);
+  assert.deepEqual(result.list, data.slice(0, 3));
+  assert.ok(result.list.every((r) => times(r) === 'N/A'));
+  assert.equal(compact(null), 'N/A');
+  assert.equal(compact(0), '0');
+  for (const dir of [1, -1] as const) {
+    const mixed = filterFeed([...data, sample(10001, null)], { ...settings, dir });
+    assert.equal(mixed.list.length, 4);
+    assert.equal(mixed.list[0].followers, 500);
+    assert.equal(mixed.incomplete.length, 3);
+  }
   assert.equal(relax(result.pool, 1000, 50), 39);
   assert.ok(result.incomplete.every((r) => ratio(r) === null && missing(r).length));
 });
@@ -160,7 +169,8 @@ test('抖音取榜单原始粉丝和播放，小红书不把赞藏算成浏览',
   assert.equal(xhs.views, null);
   assert.equal(xhs.saves, 808);
   assert.ok(xhs.preview);
-  assert.equal(filterFeed([xhs], settings).list.length, 0);
+  assert.equal(filterFeed([xhs], settings).list.length, 1);
+  assert.equal(times(xhs), 'N/A');
   assert.equal(filterFeed([xhs], { ...settings, site: 'xhs' }).list.length, 1);
   const sub = normalize(
     { job: 'douyin.transcript', target: 'q' },
@@ -243,7 +253,7 @@ test('全部免费工具共用日限，按 UTC 午夜重置', () => {
 import verified from '../docs/monid-v2-schemas.json';
 import { labels, isPaid, type Job, type RequestSpec } from '../lib/model';
 test('用 28 个真实 inspect 快照离线核对请求结构、输入和费用上限', async (t) => {
-  const all = (Object.keys(labels) as Job[]).filter((job) => !isPaid(job) || !job.startsWith('x.'));
+  const all = (Object.keys(labels) as Job[]).filter((job) => !isPaid(job) || job.startsWith('douyin.') || job.startsWith('xhs.'));
   assert.equal(all.length, 28);
   // Preserve the status at capture. Exercise refusal on unknown status before simulating recovery.
   const fixtures = verified.map((v) => ({

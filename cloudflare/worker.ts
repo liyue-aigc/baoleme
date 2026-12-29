@@ -17,7 +17,7 @@ const problem = (status: number, error: string, headers?: HeadersInit) =>
 const missing = () => problem(404, '没有此页面。');
 const denied = () => problem(403, '仅接受同源请求。');
 const limited = () => Response.json(
-  { error: '站点请求过于频繁，请在 60 秒后重试。', quota: { retryAfter: 60 } },
+  { error: '站点请求过于频繁，请在 60 秒后重试。', quota: { retryAfter: 60, siteLimited: true } },
   { status: 429, headers: { 'Retry-After': '60' } },
 );
 

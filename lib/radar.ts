@@ -1,7 +1,11 @@
 import { tr } from './i18n';
+import type { Unfinished } from './continuation';
 import { Engine, RequestError, errorOf, saveScan, type Call } from './browser';
 import {
   type FreeJob,
+  type SocialPlatform,
+  platformOf,
+  isPaid,
   type OutlierItem,
   type RequestSpec,
   type Scan,
@@ -50,7 +54,7 @@ export function applyData(row: OutlierItem, s: RequestSpec, data: Call['result']
   if (data.profile) return withProfile(row, data.profile);
   if (data.transcript) return { ...row, transcript: data.transcript, fullText: data.fullText };
   if (data.comments) return { ...row, remarks: data.comments };
-  if (s.job.endsWith('history') || s.job === 'reddit.board')
+  if (s.job.endsWith('history') || s.job.endsWith('.board'))
     return { ...row, baseline: baseline(row, data.items ?? []) };
   const detail = data.items?.find((r) => r.id === row.id);
   if (detail)
@@ -60,6 +64,10 @@ export function applyData(row: OutlierItem, s: RequestSpec, data: Call['result']
       keyword: row.keyword,
       followers: detail.followers ?? row.followers,
       views: detail.views ?? row.views,
+      likes: detail.likes ?? row.likes,
+      shares: detail.shares ?? row.shares,
+      handle: detail.handle || row.handle,
+      authorId: detail.authorId || row.authorId,
       comments: detail.comments ?? row.comments,
       thumbnail: detail.thumbnail ?? row.thumbnail,
       title: detail.title || row.title,
@@ -98,6 +106,7 @@ type Settings = {
   keywords: string[];
   plan?: number;
   includeIndex?: boolean;
+  platform?: SocialPlatform | 'all';
   cap?: number;
   min?: number;
   stop: () => boolean;
@@ -114,10 +123,17 @@ export async function scan({
   cap = 10000,
   min = 10,
   includeIndex = false,
+  platform = 'all',
 }: Settings) {
-  const { remaining } = await engine.available();
+  const { remaining, siteLimited } = await engine.available();
+  const selected: readonly SocialPlatform[] = platform === 'all' ? freeOrder : [platform];
+  const belongs = (s: RequestSpec) => {
+    const source = platformOf(s.job);
+    return !isPaid(s.job) && (includeIndex ? source === 'x' : selected.some((p) => source === p));
+  };
   const max = Math.min(remaining, plan || 50);
-  if (!max) throw new RequestError(tr("免费额度暂不可用。"), 429);
+  const skipped: Unfinished[] = [];
+  let exhausted = !remaining;
   const offset = keywords.length ? Math.floor(Date.now() / 3600000) % keywords.length : 0;
   const rotating = keywords.slice(offset).concat(keywords.slice(0, offset));
   const scan: Scan = {
@@ -159,7 +175,11 @@ export async function scan({
     }
     await Promise.all(Array.from({ length: Math.min(tasks.length, 3) }, worker));
   }
-  async function fetchFree(s: RequestSpec) {
+  async function fetchFree(s: RequestSpec, row?: OutlierItem) {
+    if (!belongs(s) || (row && platformOf(s.job) !== row.platform)) return;
+    const defer = () => {
+      if (!siteLimited) skipped.push({ request: s, row });
+    };
     const job = s.job as FreeJob;
     const key = job + ':' + s.target;
     if (stop() || halt || failed.has(key)) return;
@@ -176,7 +196,15 @@ export async function scan({
         return cached;
       }
       // Reserve synchronously after the final await so no worker can overrun the plan.
-      if (scan.calls >= max || halt || stop()) return;
+      if (halt || stop()) return;
+      if (exhausted || scan.calls >= max) {
+        // A smaller per-scan plan is not an exhausted free allowance.
+        if (exhausted || scan.calls >= remaining) {
+          exhausted = true;
+          defer();
+        }
+        return;
+      }
       scan.calls++;
       const p = job.split('.')[0] as keyof typeof platforms;
       const purpose = job.endsWith('.search')
@@ -192,6 +220,11 @@ export async function scan({
         return res.result;
       } catch (err) {
         failed.add(key);
+        if (err instanceof RequestError && err.switchable) {
+          exhausted = true;
+          defer();
+          return;
+        }
         warnings++;
         latest = errorOf(err);
         if (
@@ -209,11 +242,12 @@ export async function scan({
   try {
     const work = includeIndex
       ? rotating.map((target) => ({ job: 'x.index' as const, target }))
-      : rotating.flatMap((q) => freeOrder.map((p) => ({ job: (p + '.search') as FreeJob, target: q })));
+      : rotating.flatMap((q) => selected.map((p) => ({ job: (p + '.search') as FreeJob, target: q })));
     await pool(work, async (task) => {
       const result = await fetchFree(task);
       if (result?.items?.length) {
         for (const item of result.items) {
+          if (item.platform !== platformOf(task.job)) continue;
           const old = items.get(uid(item));
           items.set(uid(item), {
             ...item,
@@ -232,7 +266,7 @@ export async function scan({
         let row = items.get(uid(item))!;
         for (const task of tasks(row)) {
           if (!['youtube', 'tiktok'].includes(row.platform) && task.job !== 'x.publicprofile') continue;
-          const data = await fetchFree(task);
+          const data = await fetchFree(task, row);
           if (data) {
             row = applyData(row, task, data);
             items.set(uid(row), row);
@@ -247,7 +281,7 @@ export async function scan({
       requirements(r).filter((t) => t.job.endsWith('profile') && scan.calls < max - reserve),
     );
     const top = [...items.values()]
-      .filter((r) => r.kind === 'video' && (r.followers ?? Infinity) <= cap && (ratio(r) ?? -1) >= min)
+      .filter((r) => (r.platform === 'tiktok' || r.platform === 'youtube') && r.kind === 'video' && (r.followers ?? Infinity) <= cap && (ratio(r) ?? -1) >= min)
       .sort((a, b) => ratio(b)! - ratio(a)!);
     await runPhase(top, (r) => [
       { job: r.platform === 'youtube' ? 'youtube.transcript' : 'tiktok.transcript', target: r.id },
@@ -258,13 +292,16 @@ export async function scan({
     await runPhase(list, (r) =>
       requirements(r).filter((t) => t.job === 'youtube.history' || t.job === 'tiktok.history'),
     );
-    scan.complete = !stop() && !halt;
+    scan.complete = !stop() && !halt && !skipped.length;
     scan.items = [...items.values()];
     await sync();
     return {
       scan,
+      skipped: stop() || halt ? [] : skipped.map(({ request, row }) =>
+        ({ request, row: row && items.get(uid(row)) })),
       message:
-        (stop() ? tr("已暂停，保留现有结果。") : halt ? halt + ' ' : tr("扫描完成。")) +
+        (stop() ? tr("已暂停，保留现有结果。") : halt ? halt + ' ' :
+          skipped.length ? tr("免费更新已暂停。") : tr("扫描完成。")) +
         tr('共 {0} 条样本，执行 {1} 次，复用 {2} 次。', items.size, scan.calls, scan.reused) +
         (warnings ? ' ' + warnings + tr(" 个接口未返回内容。") + (halt ? '' : latest) : ''),
     };

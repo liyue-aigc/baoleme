@@ -1,5 +1,7 @@
 import {
   isPaid,
+  isSocialPaid,
+  socialOriginal,
   platformOf,
   type Job,
   type OutlierItem,
@@ -177,7 +179,62 @@ function one(job: Job, target: string, raw: unknown): OutlierItem | null {
   };
 }
 
+// The paid AnyAPI schema differs from SFT. Preserve unknown counts and only use
+// public platform links. No guessing view counts from likes or subreddit size.
+function paidSocial(req: RequestSpec, raw: unknown): Payload {
+  const o = object(object(raw).data);
+  const job = socialOriginal(req.job);
+  const p = platformOf(job);
+  if (job.endsWith('profile') || job === 'reddit.user') return {
+    profile: { handle: str(o.handle) || str(o.username), name: str(o.displayName) || str(o.title),
+      followers: num(p === 'youtube' ? o.subscribers : o.followers) },
+  };
+  if (job.endsWith('transcript')) {
+    const segments = array(o.segments).map(v => {
+      const c = object(v), start = num(c.startSeconds), duration = num(c.durationSeconds);
+      return { text: str(c.text), startMs: start === null ? null : Math.round(start * 1000),
+        durationMs: duration === null ? null : Math.round(duration * 1000) };
+    });
+    return normalize({ ...req, job }, { segments, text: str(o.transcript) });
+  }
+  if (job.endsWith('comments')) return normalize({ ...req, job }, {
+    comments: array(o.comments).map(v => {
+      const c = object(v);
+      return { id: c.id, authorHandle: str(c.author) || str(c.authorName),
+        text: str(c.text) || str(c.body), likes: num(c.likes) ?? num(c.score) };
+    }),
+  });
+  const rows = job.endsWith('search') || job.endsWith('history') || job === 'reddit.board'
+    ? array(p === 'reddit' ? o.posts : o.videos) : [o];
+  const items = rows.flatMap(value => {
+    const v = object(value);
+    const id = idOf(v.id);
+    if (!id) return [];
+    const channel = str(v.authorUrl).match(/youtube\.com\/@([^/?#]+)/i)?.[1] || '';
+    const handle = (str(v.authorHandle) || str(v.author) || channel).replace(/^@/, '');
+    const permalink = str(v.permalink);
+    let url = link(p, v.url);
+    if (p === 'reddit') url = link(p, permalink.startsWith('/') ? 'https://www.reddit.com' + permalink : permalink)
+      || (url.includes('/comments/') ? url : '') || 'https://www.reddit.com/comments/' + encodeURIComponent(id.replace(/^t3_/, ''));
+    if (!url && p === 'youtube') url = 'https://www.youtube.com/watch?v=' + encodeURIComponent(id);
+    if (!url && p === 'tiktok' && handle) url = 'https://www.tiktok.com/@' + encodeURIComponent(handle) + '/video/' + encodeURIComponent(id);
+    const row = one(job, req.target, {
+      id, url, title: v.title, subreddit: v.subreddit, thumbnailUrl: v.image,
+      authorHandle: handle, authorId: idOf(v.authorId) || idOf(v.authorUserId),
+      authorName: str(v.authorName) || str(v.channel) || handle,
+      text: str(v.caption) || str(v.selftext) || str(v.body) || str(v.description),
+      createdUtc: num(v.createdUtc) ?? v.createdUtc, authorFollowers: v.authorFollowers,
+      views: v.views, likes: p === 'reddit' ? v.score : v.likes,
+      comments: v.numComments ?? v.comments, shares: v.shareCount ?? v.shares,
+      durationSeconds: v.durationSeconds ?? (num(v.durationMs) === null ? null : Number(v.durationMs) / 1000),
+    });
+    return row ? [{ ...row, saves: num(v.saves) }] : [];
+  });
+  return { items };
+}
+
 export function normalize(req: RequestSpec, output: unknown): Payload {
+  if (isSocialPaid(req.job)) return paidSocial(req, output);
   const { job, target } = req;
   const data = object(output),
     cn = job.startsWith('douyin.') || job.startsWith('xhs.'),

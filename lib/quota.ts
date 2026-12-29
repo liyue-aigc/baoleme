@@ -10,6 +10,7 @@ export type Budget = {
   overallSynced: boolean;
   remaining: number;
   until: number;
+  siteLimited: boolean;
   reason: string;
   hourSynced: boolean;
   daySynced: boolean;
@@ -17,6 +18,7 @@ export type Budget = {
 export function budget(entries: Entry[], now = Date.now()): Budget {
   const hourStart = Math.floor(now / HOUR) * HOUR,
     dayStart = Math.floor(now / DAY) * DAY;
+  let siteLimited = false;
   let until = 0,
     reason = '';
   const counter = () => ({ local: 0, observed: 0, pending: 0, synced: false });
@@ -52,6 +54,7 @@ export function budget(entries: Entry[], now = Date.now()): Budget {
     }
     if (!q) continue;
     const at = e.at + e.duration;
+    if (q.siteLimited && at + (q.retryAfter || 0) * 1000 > now) siteLimited = true;
     if (q.retryAfter) pause(at + q.retryAfter * 1000, tr("请求已限流"));
     if (q.remaining === undefined) continue;
     const reset = q.reset === undefined ? null : e.at + q.reset * 1000;
@@ -76,6 +79,7 @@ export function budget(entries: Entry[], now = Date.now()): Budget {
     day: Math.min(200, Math.max(day, hour)),
     remaining: until ? 0 : Math.max(0, Math.min(50 - hour, 200 - Math.max(day, hour), 300 - overall)),
     until,
+    siteLimited,
     reason,
     hourSynced,
     daySynced,

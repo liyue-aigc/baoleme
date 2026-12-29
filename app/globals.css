@@ -2511,3 +2511,8 @@ html:not(:lang(zh)) .top h1 { line-height: 1.25; }
 @media (min-width: 861px) and (max-width: 1090px) {
   #lower .key { padding-inline: 6px; gap: 6px; }
 }
+
+.ratio.na {
+  color: var(--muted, #777);
+  font-weight: 500;
+}

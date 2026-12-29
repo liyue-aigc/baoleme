@@ -11,6 +11,24 @@ export const platforms = {
   get xhs() { return tr("小红书"); },
 } as const;
 export const labels = {
+  get 'youtube.paid.search'() { return labels['youtube.search']; },
+  get 'youtube.paid.profile'() { return labels['youtube.profile']; },
+  get 'youtube.paid.history'() { return labels['youtube.history']; },
+  get 'youtube.paid.video'() { return labels['youtube.video']; },
+  get 'youtube.paid.transcript'() { return labels['youtube.transcript']; },
+  get 'youtube.paid.comments'() { return labels['youtube.comments']; },
+  get 'tiktok.paid.search'() { return labels['tiktok.search']; },
+  get 'tiktok.paid.profile'() { return labels['tiktok.profile']; },
+  get 'tiktok.paid.history'() { return labels['tiktok.history']; },
+  get 'tiktok.paid.video'() { return labels['tiktok.video']; },
+  get 'tiktok.paid.transcript'() { return labels['tiktok.transcript']; },
+  get 'tiktok.paid.comments'() { return labels['tiktok.comments']; },
+  get 'reddit.paid.search'() { return labels['reddit.search']; },
+  get 'reddit.paid.post'() { return labels['reddit.post']; },
+  get 'reddit.paid.board'() { return labels['reddit.board']; },
+  get 'reddit.paid.user'() { return labels['reddit.user']; },
+  get 'reddit.paid.comments'() { return labels['reddit.comments']; },
+
   get 'reddit.search'() { return tr("帖子搜索"); },
   get 'reddit.board'() { return tr("板块帖子"); },
   get 'reddit.post'() { return tr("帖子详情"); },
@@ -47,8 +65,13 @@ export const labels = {
   get 'x.comments'() { return tr("帖子回复"); },
 } as const;
 export type Job = keyof typeof labels;
+export type SocialPlatform = 'youtube' | 'tiktok' | 'reddit';
+export type SocialPaidJob = Extract<Job, `${SocialPlatform}.paid.${string}`>;
+export const isSocialPaid = (job: Job): job is SocialPaidJob => job.includes('.paid.');
+export const socialOriginal = (job: Job) => job.replace('.paid.', '.') as Job;
 export type PaidJob = Extract<
   Job,
+  | SocialPaidJob
   | 'x.search'
   | 'x.tweet'
   | 'x.article'
@@ -61,6 +84,7 @@ export type PaidJob = Extract<
 export type FreeJob = Exclude<Job, PaidJob>;
 export const platformOf = (job: Job) => job.split('.')[0] as Platform;
 export const isPaid = (job: Job): job is PaidJob =>
+  isSocialPaid(job) ||
   job.startsWith('douyin.') ||
   job.startsWith('xhs.') ||
   (job.startsWith('x.') && !['x.index', 'x.publicprofile', 'x.replies'].includes(job));
@@ -120,7 +144,7 @@ export type Quote = {
 };
 export type RequestSpec = { job: Job; target: string; take?: number };
 export type Consent = { quote: Quote; confirmed: true; target: string; take?: number };
-export type QuotaHeaders = { limit?: number; remaining?: number; reset?: number; retryAfter?: number };
+export type QuotaHeaders = { limit?: number; remaining?: number; reset?: number; retryAfter?: number; siteLimited?: boolean };
 export type RunResult = {
   runId?: string;
   endpoint?: string;
@@ -155,7 +179,7 @@ export type Scan = {
   scope: string;
   at: number;
   keywords: string[];
-  kind: 'free' | 'x' | 'douyin' | 'xhs';
+  kind: 'free' | Platform;
   updatedAt?: number;
   items: OutlierItem[];
   calls: number;
@@ -176,7 +200,7 @@ export function usd(micros: number | null, min = 4) {
   );
 }
 export const fmt = (n?: number | null) =>
-  n == null ? '—' : n.toLocaleString('en-US', { maximumFractionDigits: 1 });
+  n == null ? 'N/A' : n.toLocaleString('en-US', { maximumFractionDigits: 1 });
 export const stamp = (t: number | string) =>
   new Date(t).toLocaleString(locale(), {
     month: '2-digit',

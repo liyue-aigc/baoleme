@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Engine, keySlot, scopeSlot, snapshot, wait } from '../lib/browser';
+import { Engine, RequestError, keySlot, scopeSlot, snapshot, wait } from '../lib/browser';
 import type { Entry, RequestSpec, Payload, OutlierItem } from '../lib/model';
 import { scan } from '../lib/radar';
 import { budget, HOUR } from '../lib/quota';
@@ -119,4 +119,57 @@ test('三路调度、作者去重、跨扫描复用、快照隔离、429 暂停�
   const cached = await engine.execute({ job: 'tiktok.profile', target: 'author' });
   assert.equal(cached.cached, true);
   assert.equal(calls.length, 8);
+});
+
+test('单平台选择限制搜索和补全。额度耗尽只返回未执行操作，暂停时不推销付费', async () => {
+  for (const platform of ['youtube','tiktok','reddit'] as const) {
+    const calls: RequestSpec[] = [];
+    let remaining = 50;
+    let limited = false;
+    let stopped = false;
+    const testEngine = {
+      scope:'platform-' + platform,
+      available: async () => ({ remaining }),
+      cached: async () => undefined,
+      execute: async (s: RequestSpec) => {
+        calls.push(s);
+        if (limited) throw new RequestError('limit', 429, {retryAfter:60}, true);
+        const row = {...video('item-id'),platform};
+        const other = {...video('wrong-platform'), platform:platform === 'tiktok' ? 'youtube' : 'tiktok'};
+        const result = s.job.endsWith('.search') ? {items:[row, other]} : {items:[]};
+        return {result, cached:false};
+      },
+    } as unknown as Engine;
+    const options = {
+      engine:testEngine, platform, keywords:['one'], stop:() => stopped,
+      progress:() => {}, onSave:() => {},
+    };
+    const first = await scan(options);
+    assert.equal(first.scan.items.length, 1);
+    assert.ok(calls.every(s => s.job.startsWith(platform + '.') && !s.job.includes('paid')));
+    assert.equal(calls[0].target, 'one');
+    assert.equal(first.skipped.length, 0);
+    if (platform !== 'reddit') {
+      assert.ok(calls.some(s => s.job.endsWith('.profile')));
+      assert.ok(calls.some(s => s.job.endsWith('.history')));
+      const partial = await scan({...options, plan:1});
+      assert.equal(partial.skipped.length, 0);
+      remaining = 1;
+      const last = await scan(options);
+      assert.equal(last.scan.calls, 1);
+      assert.ok(last.skipped.some(s => s.row && s.request.job === platform + '.profile'));
+    }
+    remaining = 50;
+    limited = true;
+    const blocked = await scan(options);
+    assert.equal(blocked.skipped.length, 1);
+    assert.equal(blocked.skipped[0].request.job, platform+'.search');
+    const n = calls.length;
+    remaining = 0;
+    const empty = await scan(options);
+    assert.equal(empty.skipped.length, 1);
+    assert.equal(calls.length, n);
+    stopped = true;
+    assert.equal((await scan(options)).skipped.length, 0);
+  }
 });

@@ -61,7 +61,7 @@ test('Rate limits fail closed, return the countdown and never reach Monid', asyn
     const res = await action(actionName, '{}', auth, { ...env, [key]: deny });
     assert.equal(res.status, 429);
     assert.equal(res.headers.get('retry-after'), '60');
-    assert.deepEqual((await res.json()).quota, { retryAfter: 60 });
+    assert.deepEqual((await res.json()).quota, { retryAfter: 60, siteLimited: true });
   }
 });
 

@@ -3,6 +3,7 @@ import { appPath } from './path';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import {
   isPaid,
+  socialOriginal,
   localDay,
   type Entry,
   type Scan,
@@ -55,6 +56,7 @@ export class RequestError extends Error {
     msg: string,
     public http = 0,
     public quota?: QuotaHeaders,
+    public switchable = false,
   ) {
     super(msg);
   }
@@ -84,13 +86,17 @@ export async function post<T>(
 export const errorOf = (e: unknown) => (e instanceof Error ? tr(e.message) : tr("本地存储或网络操作失败。"));
 
 function cacheKey(scope: string, s: RequestSpec) {
-  const kind = s.job;
+  const kind = socialOriginal(s.job);
   const clearDaily = kind === 'x.index' || kind.endsWith('.search') || kind === 'reddit.board';
-  const target =
+  let target =
     (kind.startsWith('tiktok.') && (kind.endsWith('profile') || kind.endsWith('history'))) ||
     kind === 'reddit.board'
       ? s.target.toLowerCase()
       : s.target;
+  if (kind === 'tiktok.comments' || kind === 'tiktok.transcript')
+    target = target.match(/\/video\/(\d+)/)?.[1] || target;
+  if (kind === 'reddit.comments' || kind === 'reddit.post')
+    target = target.match(/\/comments\/([a-z0-9]+)/i)?.[1] || target.replace(/^t3_/, '');
   return JSON.stringify([scope, kind, target, clearDaily ? localDay() : '']);
 }
 async function getCache(scope: string, s: RequestSpec) {
@@ -193,13 +199,17 @@ export class Engine {
         if (
           all.some(
             (b) =>
-              b.job === s.job &&
-              b.target === s.target &&
               ['pending', 'uncertain'].includes(b.state) &&
+              cacheKey(this.scope, b) === cacheKey(this.scope, s) &&
               Date.now() - b.at < 7 * DAY,
           )
         ) {
           throw new RequestError(tr("相同请求尚未核清，请先在费用账单中查看。"), 409);
+        }
+        if (!isPaid(s.job)) {
+          const usage = budget(all);
+          if (!usage.remaining)
+            throw new RequestError(tr("可用免费额度不足，已停止请求。"), 429, undefined, !usage.siteLimited);
         }
         if (
           !isPaid(s.job) &&
@@ -212,8 +222,6 @@ export class Engine {
           )
         )
           throw new RequestError(tr("该请求最近失败，15 分钟内不重复提交。"), 424);
-        if (!isPaid(s.job) && !budget(all).remaining)
-          throw new RequestError(tr("可用免费额度不足，已停止请求。"), 429);
       }
       await tx.store.put(e);
       await tx.done;
@@ -260,7 +268,11 @@ export class Engine {
       e.endpoint = r.endpoint ?? e.endpoint;
       await this.record(e);
       if (r.state !== 'done' || !r.payload)
-        throw new RequestError(r.error || tr("仍在处理中，请稍后从账单查询原任务。"), r.http || 0, e.quota);
+        throw new RequestError(
+          r.error || tr("仍在处理中，请稍后从账单查询原任务。"), r.http || 0, e.quota,
+          !original && !isPaid(s.job) && !e.quota?.siteLimited &&
+            (r.state === 'rejected' || r.state === 'failed') && (r.http === 429 || !!r.rateLimited),
+        );
       const key = cacheKey(this.scope, s);
       await (
         await db()

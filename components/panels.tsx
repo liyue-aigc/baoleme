@@ -19,6 +19,7 @@ import {
   type PaidJob,
 } from '@/lib/model';
 import type { Budget } from '@/lib/quota';
+import type { Alternative } from '@/lib/continuation';
 
 export function Spinner() {
   return <LoaderCircle size={16} className="animate-spin" />;
@@ -283,7 +284,7 @@ export function Usage({
       <label className="auto-info">
         <div>
           <strong>{tr("页面打开时自动更新")}</strong>
-          <span>{tr("每小时检查一次免费任务，回到页面时补抓。只更新 TikTok、YouTube 和 Reddit。")}</span>
+          <span>{tr("每小时检查当前平台和关注词。全部平台会更新 TikTok、YouTube 和 Reddit，自动更新不会付费。")}</span>
         </div>
         <input
           type="checkbox"
@@ -399,6 +400,7 @@ export function SearchPanel({
   close,
   send,
   quote,
+  limited,
   free,
 }: {
   init: SearchJob;
@@ -406,6 +408,7 @@ export function SearchPanel({
   close: () => void;
   send: (specs: RequestSpec[], q: Quote) => void;
   quote: (job: PaidJob) => Promise<Quote>;
+  limited: boolean;
   free: (word: string) => void;
 }) {
   const [job, pick] = useState<SearchJob>(init),
@@ -515,7 +518,7 @@ export function SearchPanel({
             </select>
           </label>
           <button className="plain alternative" disabled={!words.length} onClick={() => free(words[0])}>
-            {tr("先查询首个关键词的 X 公开索引，限零报价")}
+            {limited ? tr("X 公开索引额度已用完，是否付费继续？") : tr("先查询首个关键词的 X 公开索引，限零报价")}
           </button>
         </>
       )}
@@ -563,6 +566,45 @@ export function SearchPanel({
         )}
       </div>
       <p className="fine">{tr("查价不收费。下一步去掉已缓存的请求，再确认执行。")}</p>
+    </Modal>
+  );
+}
+export function ContinuePanel({
+  options, reason, close, offer,
+}: {
+  options: Alternative[];
+  reason: string;
+  close: () => void;
+  offer: (option: Alternative) => void;
+}) {
+  const [selected, select] = useState(0);
+  const label = ({ request, row }: Alternative) =>
+    [platforms[platformOf(request.job)], labels[request.job], row?.title || request.target].join(' · ');
+  return (
+    <Modal
+      title={tr("免费额度暂不可用，是否付费继续？")}
+      close={close}
+      actions={
+        <>
+          <button className="btn" onClick={close}>{tr("等待免费恢复")}</button>
+          <button className="btn primary" onClick={() => offer(options[selected])}>
+            {tr("查看付费报价")}
+          </button>
+        </>
+      }
+    >
+      <p className="dim">{reason || tr("免费更新已暂停。")}</p>
+      {options.length > 1 ? (
+        <label className="field">
+          <b>{tr("选择要继续的操作")}</b>
+          <select value={selected} onChange={(e) => select(Number(e.target.value))}>
+            {options.map((item, i) => <option key={i} value={i}>{label(item)}</option>)}
+          </select>
+        </label>
+      ) : <p className="target"><strong>{label(options[0])}</strong></p>}
+      <p className="fine">
+        {tr("已保留现有结果。查价免费，确认后只执行所选的一次操作，其他任务不会自动付费。")}
+      </p>
     </Modal>
   );
 }

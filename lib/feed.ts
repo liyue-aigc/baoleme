@@ -34,14 +34,14 @@ export const title = (r: Item) =>
 export const author = (r: Item) =>
   r.board ? 'r/' + r.board : r.handle ? '@' + r.handle.replace(/^@/, '') : r.name || tr("作者未公开");
 export function compact(n?: number | null) {
-  if (n == null) return '—';
+  if (n == null) return 'N/A';
   if (locale() === 'zh-CN') return Math.abs(n) >= 10000
     ? (n / 10000).toFixed(1).replace(/\.0$/, '') + ' 万' : n.toLocaleString('en-US');
   return new Intl.NumberFormat(locale(), {
     notation: Math.abs(n) >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 1,
   }).format(n);
 }
-export const times = (r: Item) => (ratio(r) === null ? '—' : ratio(r)!.toFixed(1) + '×');
+export const times = (r: Item) => (ratio(r) === null ? 'N/A' : ratio(r)!.toFixed(1) + '×');
 export function relative(r: Item, now: number) {
   const mins = r.example?.age ?? (r.postedAt ? Math.floor((now - Date.parse(r.postedAt)) / 60000) : null);
   if (mins === null || !Number.isFinite(mins)) return tr("时间未知");
@@ -68,6 +68,9 @@ export function combine(scans: Scan[]) {
         ...prev,
         ...(full ? { kind: row.kind, title: row.title, text: row.text, preview: false } : {}),
         thumbnail: prev.thumbnail || row.thumbnail,
+        views: prev.views ?? (recent ? row.views : null),
+        likes: prev.likes ?? (recent ? row.likes : null),
+        comments: prev.comments ?? (recent ? row.comments : null),
         followers: prev.followers ?? (recent ? row.followers : null),
         baseline: prev.baseline ?? (recent ? row.baseline : undefined),
         transcript: prev.transcript ?? row.transcript,
@@ -105,10 +108,13 @@ export function filterFeed(rows: Item[], s: Selection) {
       match(r, s.query) &&
       match(r, s.topic),
   );
-  const incomplete = pool.filter((r) => missing(r).length > 0);
-  const list = pool.filter(
-    (r) => !strict || (ratio(r) !== null && r.followers! <= s.cap && ratio(r)! >= s.multiple),
-  );
+  // Apply known limits, but keep rows whose eligibility cannot be calculated.
+  const list = pool.filter((r) => {
+    if (!strict) return true;
+    if (r.followers != null && r.followers > s.cap) return false;
+    const multiple = ratio(r);
+    return multiple === null || multiple >= s.multiple;
+  });
   const value = (r: Item) => {
     switch (s.order) {
       case 'time':
@@ -138,6 +144,7 @@ export function filterFeed(rows: Item[], s: Selection) {
         y = value(b);
       return x === null ? (y === null ? 0 : 1) : y === null ? -1 : s.dir * (x - y);
     });
+  const incomplete = strict ? list.filter((r) => missing(r).length > 0) : [];
   return { pool, incomplete, list, strict, rd, notes };
 }
 // These are the supplied prototype records. They never share storage, timestamps or requests with live data.
