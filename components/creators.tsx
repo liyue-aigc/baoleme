@@ -1,207 +1,233 @@
-import { useRef, useState } from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { tr } from '@/lib/i18n';
-import { errorOf, retryTime, type Engine } from '@/lib/browser';
-import {
-  creatorJobs, creatorWorks, displayCreator, fanLabel, ranges, validFanFilter,
-} from '@/lib/creators';
-import {
-  fmt, platforms, stamp, usd, type Creator, type CreatorPlatform, type Entry, type Quote, type RequestSpec,
-} from '@/lib/model';
-import { Confirm, Modal, Spinner } from './panels';
+import { errorOf, RequestError, saveScan, type Engine } from '@/lib/browser';
+import { attachCreator, authorsPerPlatform, creatorPlan, displayCreator, estimate, fanLabel,
+  isCreatorSearch, selectionStats, workPlan, type WorkTask } from '@/lib/creators';
+import { fmt, isPaid, localDay, platforms, platformOf, uid, usd, type Creator, type CreatorPlatform,
+  type Quote, type RequestSpec, type Scan } from '@/lib/model';
+import { Modal, Spinner } from './panels';
 
-type Plan = { all: RequestSpec[]; pending: RequestSpec[]; quote: Quote };
+type Step = { request: RequestSpec; creator?: Creator };
+type Plan = { steps: Step[]; included: Step[]; prices: Map<RequestSpec, Quote>; total: number };
 
-export function CreatorFinder({ initial, topic, cap, engine, entries, limited, close, works }: {
-  initial?: CreatorPlatform;
-  topic: string;
-  cap: number;
-  engine: Engine;
-  entries: Entry[];
-  limited: boolean;
-  close: () => void;
-  works: (creator: Creator, spec: RequestSpec) => void;
-}) {
-  const [site, select] = useState<CreatorPlatform>(initial || 'tiktok');
-  const [keyword, edit] = useState(topic);
-  const [low, floor] = useState('0'), [high, ceiling] = useState(String(cap));
-  const [take, limit] = useState(5);
-  const [band, choose] = useState('small');
-  const [results, show] = useState<Creator[]>([]);
-  const [report, describe] = useState('');
-  const [busy, wait] = useState(false);
-  const [plan, ask] = useState<Plan | null>(null);
-  const lock = useRef(false);
-  const job = creatorJobs[site];
-  const target = keyword.trim();
-  const bands = site === 'douyin' || site === 'xhs' ? ranges[site] : null;
-  const selected = band === 'small' && bands ? bands.slice(0, bands.indexOf('1k_to_10k') + 1) : [band];
-  const requests: RequestSpec[] = bands
-    ? selected.map(band => ({ job, target, band }))
-    : [{job, target, minFans: Number(low), maxFans: Number(high), take}];
-  const valid = !!target && target.length <= 200 && (!!bands || (!!low && !!high)) &&
-    requests.every(s => validFanFilter(job, s));
-  const previous = entries.filter(e => e.job === job && e.state === 'done' && e.received &&
-    Date.now() - (e.at + e.duration) < 86400000).slice(0, 6);
-
-  function reset() {
-    show([]);
-    describe('');
-  }
-  // A cache lookup never grants permission to make a new paid call.
-  async function collect(specs: RequestSpec[], approved?: Plan) {
-    const found = new Map<string, Creator>();
-    const notices: string[] = [];
-    let cached = 0, cost: number | null = 0;
-    reset();
-    try {
-      for (const s of specs) {
-        const consent = approved?.pending.includes(s) ? {
-          confirmed: true as const, quote: approved.quote, target: s.target, take: s.take,
-          minFans: s.minFans, maxFans: s.maxFans, band: s.band,
-        } : undefined;
-        const call = await engine.execute(s, consent);
-        if (call.cached) cached++;
-        else cost = cost == null || call.cost == null ? null : cost + call.cost;
-        if (call.notice) notices.push(fanLabel(s) + ' · ' + call.notice);
-        for (const c of call.result.creators || []) {
-          found.set(c.id || c.handle || String(found.size), c);
-        }
+async function priceBatch(engine: Engine, steps: Step[]): Promise<Plan> {
+  const prices = new Map<RequestSpec, Quote>();
+  const offers = new Map<string, Quote>();
+  const known: Creator[] = [];
+  const included: Step[] = [];
+  let total = 0;
+  for (const step of steps) {
+    const s = step.request;
+    included.push(step);
+    if (!isPaid(s.job)) continue;
+    const cached = await engine.cached(s);
+    if (cached) {
+      if (s.band && s.criteria && cached.creators) {
+        known.push(...cached.creators.filter(c => c.platform === platformOf(s.job)));
+        if (workPlan(known, s.criteria).length >= authorsPerPlatform) break;
       }
-    } catch (e) {
-      notices.push(errorOf(e));
+      continue;
     }
-    show([...found.values()]);
-    describe([specs[0].target, specs.map(fanLabel).join(' / '),
-      tr('返回 {0} 位作者，复用 {1} 次。', found.size, cached),
-      cost != null && !notices.length ? tr('本次费用 {0}。', usd(cost)) : '',
-      ...notices].filter(Boolean).join(' · '));
+    const q = offers.get(s.job) ?? await engine.offer(s.job);
+    if (q.job !== s.job || !Number.isSafeInteger(q.micros) || q.micros <= 0 || !Number.isFinite(q.expires) || (q.unit === 'creator') !== !!s.take)
+      throw new Error(tr("无法确认本次消费上限。"));
+    offers.set(s.job, q);
+    prices.set(s, q);
+    total += estimate(q, s);
+    if (!Number.isSafeInteger(total)) throw new Error(tr("无法确认本次消费上限。"));
   }
-  async function begin(approved?: Plan, saved?: Entry) {
-    if (lock.current) return;
+  return { steps, included, prices, total };
+}
+
+// The toolbar is the only place to edit the thresholds. This panel confirms
+// a frozen batch, never a standing permission to run more paid requests.
+export function FilteredSearch({ site, topic, tags, cap, multiple, engine, remaining, close, regular,
+  finish }: {
+  site: CreatorPlatform | 'all';
+  topic: string;
+  tags: string[];
+  cap: number;
+  multiple: number;
+  engine: Engine;
+  remaining: number;
+  close: () => void;
+  regular: (word: string) => void;
+  finish: (record: Scan | undefined, notice: string, skipped: WorkTask[]) => void;
+}) {
+  const [word, edit] = useState(topic);
+  const target = word.trim();
+  const [works, next] = useState<WorkTask[] | null>(null);
+  const [plan, quote] = useState<Plan | null>(null);
+  const [revision, retry] = useState(0);
+  const [status, report] = useState('');
+  const [error, fail] = useState('');
+  const [busy, wait] = useState(false);
+  const lock = useRef(false);
+  const usage = useRef({ calls: 0, reused: 0 });
+  const domestic = site === 'douyin' || site === 'xhs';
+  const steps = useMemo<Step[]>(() => works ?? (!target || target.length > 200 ? [] :
+    creatorPlan(site, target, cap, multiple).map(request => ({ request }))),
+    [works, target, cap, multiple, site]);
+  const criteria = { maxFollowers: cap, minMultiple: site === 'xhs' ? null : multiple };
+  useEffect(() => {
+    let live = true;
+    quote(null);
+    fail('');
+    if (!steps.length) return;
+    const timer = window.setTimeout(() => {
+      void priceBatch(engine, steps).then(p => { if (live) quote(p); })
+        .catch(e => { if (live) fail(errorOf(e)); });
+    }, topic || works ? 0 : 300);
+    return () => { live = false; clearTimeout(timer); };
+  }, [engine, steps, revision, topic, works]);
+
+  const ready = plan?.steps === steps ? plan : null;
+  async function runBatch(batch: Plan) {
+    if (lock.current || batch.steps !== steps) return;
     lock.current = true;
     wait(true);
+    fail('');
+    const tally = usage.current;
+    const skipped: WorkTask[] = [];
+    const notices: string[] = [];
+    const record: Scan = {
+      id: crypto.randomUUID(), scope: engine.scope, at: Date.now(), day: localDay(),
+      kind: site === 'all' ? 'filtered' : site, keywords: [target], criteria,
+      items: [], calls: 0, reused: 0, complete: false,
+    };
+    async function call(s: RequestSpec) {
+      const q = batch.prices.get(s);
+      if (q && q.expires <= Date.now()) throw new Error(tr("报价已过期，请重新查价。"));
+      // If a cache expires after quoting, Engine refuses the unapproved spend.
+      const hit = await engine.execute(s, q ? { ...s, quote: q, confirmed: true } : undefined);
+      if (hit.cached) tally.reused++;
+      else tally.calls++;
+      if (hit.notice && !hit.result.creators && !hit.result.items?.length) notices.push(hit.notice);
+      return hit.result;
+    }
     try {
-      if (approved) return await collect(approved.all, approved);
-      if (saved) {
-        if (!await engine.cached(saved)) return describe(tr("缓存已过期，请重新核对费用。"));
-        return await collect([saved]);
+      let tasks = works;
+      if (!tasks) {
+        const creators: Creator[] = [];
+        for (const [i, { request }] of batch.included.entries()) {
+          report(tr("正在检索账号 {0}/{1}", i + 1, batch.included.length));
+          const result = await call(request);
+          creators.push(...(result.creators || []).filter(c => c.platform === platformOf(request.job)));
+          // Smaller native bands are queried first. Do not buy the next band
+          // if no account from it could be read within this search's limit.
+          if (domestic && workPlan(creators, criteria).length >= authorsPerPlatform) break;
+        }
+        tasks = workPlan(creators, criteria);
+        if (!tasks.length) {
+          finish(undefined, tr("返回 {0} 个账号，没有粉丝数已知且符合上限的可读账号。未读取作品。", creators.length), []);
+          return;
+        }
+        if (domestic) {
+          // New targets and a new maximum charge require a fresh confirmation.
+          report('');
+          next(tasks);
+          return;
+        }
       }
-      if (!valid) return;
-      reset();
-      const pending: RequestSpec[] = [];
-      for (const s of requests) if (!await engine.cached(s)) pending.push(s);
-      if (!pending.length) return await collect(requests);
-      const retry = retryTime(entries, job);
-      if (retry) return describe(tr("请在 {0} 后重试此接口。", stamp(retry)));
-      const quote = await engine.offer(job);
-      if (quote.job !== job || (site === 'youtube' || site === 'tiktok') && quote.unit !== 'creator')
-        return describe(tr("未能锁定固定单价，已拒绝执行。"));
-      ask({ all: requests, pending, quote });
+      const items = new Map<string, Scan['items'][number]>();
+      let exhausted = false;
+      for (const [i, task] of tasks.entries()) {
+        const { creator, request } = task;
+        report(tr("正在读取近期作品 {0}/{1}", i + 1, tasks.length));
+        if (exhausted && !await engine.cached(request)) {
+          skipped.push(task);
+          continue;
+        }
+        try {
+          const data = await call(request);
+          for (const item of data.items || []) {
+            if (item.platform !== creator.platform) continue;
+            items.set(uid(item), { ...attachCreator(item, creator), keyword: target });
+          }
+          if (items.size) {
+            Object.assign(record, tally, { items: [...items.values()] });
+            await saveScan(record);
+          }
+        } catch (e) {
+          if (e instanceof RequestError && e.switchable && !isPaid(request.job)) {
+            skipped.push(task);
+            exhausted = true;
+          } else throw e;
+        }
+      }
+      record.complete = !skipped.length;
+      if (record.items.length) {
+        Object.assign(record, tally);
+        await saveScan(record);
+      }
+      const counts = selectionStats(record.items, criteria);
+      finish(record.items.length ? record : undefined,
+        tr("读取 {0} 条，达标 {1} 条，未达标 {2} 条，数据不足 {3} 条。", record.items.length,
+          counts.matched, counts.excluded, counts.unknown) + notices.join(' '), skipped);
     } catch (e) {
-      describe(errorOf(e));
+      if (record.items.length) {
+        finish(record, tr("已保留 {0} 条。", record.items.length) + errorOf(e), skipped);
+      } else {
+        report('');
+        fail(errorOf(e));
+        quote(null);
+      }
     } finally {
-      if (approved) ask(null);
-      wait(false);
       lock.current = false;
+      wait(false);
     }
   }
-  if (plan) return <Confirm requests={plan.pending} q={plan.quote}
-    busy={busy} close={() => ask(null)} accept={() => void begin(plan)} />;
+  const regularText = domestic ? site === 'douyin' ? tr("查抖音榜") : tr("按关键词搜笔记") :
+    remaining ? tr("免费更新") : tr("是否付费继续？");
   return (
-    <Modal title={tr("按粉丝数找作者")} close={close} busy={busy} actions={
-      <>
-        <button className="btn" disabled={busy} onClick={close}>{tr("关闭")}</button>
-        <button className="btn primary" disabled={busy || !valid} onClick={() => void begin()}>
-          {busy && <Spinner />}{tr("核对费用")}
-        </button>
-      </>
-    }>
-      <div className="creator-finder">
-        <p className="fine">
-          {tr("把粉丝条件发给 Monid 搜作者。选定作者后，才读取该账号的近期作品。")}
-          {bands ? tr("查作者和查作品分别确认付费。") : tr("查作者需付费，查作品优先使用免费额度。")}
-        </p>
-        <div className="creator-fields">
-          <label className="field">
-            <b>{tr("平台")}</b>
-            <select aria-label={tr("平台")} value={site} disabled={busy || !!initial} onChange={e => {
-              select(e.target.value as CreatorPlatform);
-              choose('small');
-              reset();
-            }}>
-              {Object.keys(creatorJobs).map(k => <option key={k} value={k}>{platforms[k as CreatorPlatform]}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            <b>{tr("关键词")}</b>
-            <input value={keyword} maxLength={200} placeholder={tr("输入关键词")} disabled={busy}
-              onChange={e => { edit(e.target.value); reset(); }} />
-          </label>
+    <Modal title={works ? tr("确认读取近期作品") : tr("搜索条件与费用")} close={close} busy={busy}
+      actions={<>
+        {!works && <button className="btn" disabled={busy} onClick={() => regular(target)}>{regularText}</button>}
+        {error ? <button className="btn primary" onClick={() => retry(n => n + 1)}>{tr("重新查价")}</button>
+          : <button className="btn primary" disabled={!ready || busy} onClick={() => ready && void runBatch(ready)}>
+              {busy && <Spinner />}{busy ? status : ready?.total ? tr("确认付费并执行") :
+                site === 'xhs' ? tr("搜索笔记") : tr("搜索爆款")}
+            </button>}
+      </>}>
+      <div className="search-review">
+        {!topic && !works ? <label className="field"><b>{tr("关键词")}</b>
+          <input value={word} maxLength={200} disabled={busy} onChange={e => edit(e.target.value)}
+            placeholder={tr("输入一个关键词")} />
+          {tags.length > 0 && <span className="review-terms">{tags.map(t =>
+            <button key={t} disabled={busy} className="tag" onClick={() => edit(t)}>{t}</button>)}</span>}
+        </label> : <strong>{target}</strong>}
+        <div className="review-limits">
+          <b>{tr("粉丝 ≤")} {fmt(cap)}</b>
+          {site !== 'xhs' && <b>{tr("倍数 ≥")} {multiple}×</b>}
         </div>
-        {bands ? (
-          <>
-            <label className="field">
-              <b>{tr("粉丝区间")}</b>
-              <select aria-label={tr("粉丝区间")} disabled={busy} value={band} onChange={e => {choose(e.target.value); reset();}}>
-                <option value="small">{tr("1 万以内 · 分 {0} 档查询", bands.indexOf('1k_to_10k') + 1)}</option>
-                {bands.map(key => <option key={key} value={key}>{fanLabel({band:key})}</option>)}
-              </select>
-            </label>
-            <p className="fine">{tr('按平台区间查询，每档 1 次，最多 {0} 次。', requests.length)}
-              {site === 'xhs' ? tr("小红书返回的粉丝数为近似值。") : tr("抖音仅在关键词候选账号中筛选。")}</p>
-          </>
-        ) : (
-          <>
-            <div className="creator-fields numeric">
-              <label className="field">
-                <b>{tr("粉丝下限")}</b>
-                <input disabled={busy} type="number" min={0} step="1000" value={low}
-                  onChange={e => {floor(e.target.value); reset();}} />
-              </label>
-              <label className="field">
-                <b>{tr("粉丝上限")}</b>
-                <input disabled={busy} type="number" min={1000} step="1000" value={high}
-                  onChange={e => {ceiling(e.target.value); reset();}} />
-              </label>
-              <label className="field">
-                <b>{tr("最多作者数")}</b>
-                <select aria-label={tr("最多作者数")} value={take} disabled={busy} onChange={e => {limit(+e.target.value); reset();}}>
-                  {[1, 3, 5, 10].map(n => <option key={n}>{n}</option>)}
-                </select>
-              </label>
-            </div>
-            <p className="fine" role="status" data-invalid={!!target && !valid}>
-              {tr("上下限均包含在内。5,000 以下按 1,000 递增，之后按 5,000 递增。按返回的作者数计费。")}
-            </p>
-          </>
-        )}
-        {previous.length > 0 && (
-          <details className="creator-recent">
-            <summary>{tr("最近的作者查询 · 读取缓存")}</summary>
-            {previous.map(e =>
-              <button className="plain" key={e.id} disabled={busy} onClick={() => void begin(undefined, e)}>
-                {e.target} · {fanLabel(e)} · {tr('{0} 条', e.received!)} · {stamp(e.at)}
-              </button>)}
-          </details>
-        )}
-        {report && <p className="creator-report" role="status">{report}</p>}
-        {results.map((c,i) => {
-          const spec = creatorWorks(c);
-          const social = c.platform === 'tiktok' || c.platform === 'youtube';
-          return (
-            <div key={c.id || c.handle || i} className="creator-result">
-              <div>
-                {c.url ? <a href={c.url} rel="noopener noreferrer" target="_blank">
-                  {displayCreator(c)} <ArrowUpRight size={13} /></a> : <b>{displayCreator(c)}</b>}
-                <small>{tr("粉丝数")} {fmt(c.followers)}</small>
+        <p className="fine">{site === 'xhs' ? tr("笔记按点赞、收藏、评论查看。接口未提供浏览量，不计算爆款倍数。") :
+          tr("按粉丝范围检索账号，再用每条作品的播放量 ÷ 作者实际粉丝数核对倍数。未达标的作品也可能产生读取费用。")}</p>
+        {domestic && !works && <p className="fine">{site === 'xhs'
+          ? tr("小红书返回的粉丝数为近似值。") : tr("抖音仅在关键词候选账号中筛选。")}</p>}
+        {!works && <p className="fine">{tr("每个平台最多读取 {0} 位相关作者的近作，单条作品可能不含关键词。", authorsPerPlatform)}
+          {domestic ? tr("账号够用即停止查询后续档位。读取作品前会再次报价。") :
+            tr("读取近作优先用免费额度，剩余 {0} 次。免费关键词搜索仅在返回后筛选。", remaining)}</p>}
+        {target.length > 200 && <p role="alert" className="fine">{tr("关键词不能超过 200 个字符。")}</p>}
+        {!ready && !error && steps.length > 0 && <p className="fine"><Spinner /> {tr("正在核实报价和缓存…")}</p>}
+        {ready && <div className="review-lines">
+          {ready.included.map(({ request: s, creator }) => {
+            const q = ready.prices.get(s);
+            return <div key={s.job + (s.band || s.target)}>
+              <div><b>{platforms[platformOf(s.job)]}</b> · {creator ? displayCreator(creator) :
+                isCreatorSearch(s.job) && fanLabel(s)}
+                {creator && <> · {fmt(creator.followers)} {tr("粉丝数")}</>}
+                {q && <small>{q.provider} {q.endpoint} · {q.route}<br />
+                  {q.unit === 'creator' ? tr("最多 {0} 位作者", s.take!) :
+                    q.unit === 'block20' ? tr("每 20 条一组") : tr("1 页")}
+                  {' · '}{usd(q.micros)} × {s.take || 1}</small>}
               </div>
-              {spec ? <button className="btn" disabled={busy} onClick={() => works(c, spec)}>
-                {social ? (limited ? tr("是否付费继续？") : tr("看作品 · 免费 $0.00")) : tr("看作品 · 查价")}
-              </button> : <small>{tr("缺少作者标识，无法读取作品。")}</small>}
-            </div>
-          );
-        })}
+              <b>{q ? usd(estimate(q, s)) : tr("复用缓存")}</b>
+            </div>;
+          })}
+          <div className="review-total"><b>{tr("预估最高花费")}</b><strong>{usd(ready.total)} USD</strong></div>
+        </div>}
+        {ready && ready.total > 0 && <p className="fine">{tr("执行前将复核报价，价格变化立即停止。每条输入只调用一次，空结果也可能计费。")}</p>}
+        {error && <p role="alert" className="fine">{error}</p>}
       </div>
     </Modal>
   );

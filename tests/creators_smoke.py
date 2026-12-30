@@ -28,7 +28,7 @@ def main():
                 q = {"job":job, "provider":"leewou" if social else "everyinfra", "endpoint":"/test",
                      "route":"fixture", "micros":2000, "per":"page", "approx":None if social else 20,
                      "expires":now + 120000}
-                if social or p == "douyin":
+                if job.endswith(".creators") and (social or p == "douyin"):
                     q["unit"] = "creator" if social else "block20"
                 return route.fulfill(json={"quote":q})
             if action != "run":
@@ -39,27 +39,40 @@ def main():
             else:
                 auth = args["consent"]
                 assert auth["confirmed"] and auth["target"] == args["target"] and auth["quote"]["job"] == job
-                for k in ("take","minFans","maxFans","band"):
+                for k in ("take","minFans","maxFans","band","criteria"):
                     assert args.get(k) == auth.get(k)
             if job.endswith(".creators"):
-                key = args.get("band","unit")
-                payload = {"creators": [{"id":"UC-test-" + key, "handle":"creator", "name":"Test creator",
-                    "url":"", "platform":p, "followers":4200}]}
+                payload = {"creators": [{"id":"UC-test","handle":"creator","name":"Test creator",
+                    "url":"", "platform":p, "followers":2000},
+                    {"id":"over","handle":"large","name":"Large account","url":"", "platform":p, "followers":7900},
+                    {"id":"over2","handle":"large2","name":"Large account","url":"", "platform":p, "followers":99999}]}
+                if args["target"]=="early":
+                    payload["creators"]=[{"id":"short-"+str(i), "handle":"short"+str(i),"url":"",
+                        "name":"short","platform":p,"followers":100+i} for i in range(5)]
             else:
-                payload = {"items":[{"platform":p, "id":"video1", "kind":"post" if p=="xhs" else "video",
-                    "url":"", "title":p+" work", "authorId":"", "handle":"", "name":"", "text":"",
-                    "followers":None, "views":None if p=="xhs" else 63000, "likes":110, "comments":8,
-                    "shares":3, "postedAt":None, "fetchedAt":now}]}
+                vals = [None] if p=="xhs" else [10000,9999,None]
+                payload = {"items":[{"platform":p, "id":"video"+str(i), "kind":"post" if p=="xhs" else "video",
+                    "url":"", "title":p+" work "+str(i), "authorId":"", "handle":"", "name":"", "text":"",
+                    "followers":None, "views":v, "likes":110, "comments":8,
+                    "shares":3, "postedAt":None, "fetchedAt":now} for i,v in enumerate(vals)]}
             return route.fulfill(json={"state":"done", "payload":payload, "received":1, "cost":0 if job.endswith(".history") else 2000})
 
         page.route("**/api/monid/**",fake)
         def click(name):
             page.get_by_role("button",name=name,exact=True).first.click()
 
-        def finder():
-            page.locator(".creator-entry").click()
-            page.locator("dialog .creator-finder").wait_for()
-
+        def review():
+            page.locator(".tools .primary").click()
+            page.locator("dialog .review-total").wait_for()
+        def confirm():
+            page.locator("dialog .actions .primary").filter(has_text="确认付费并执行").click()
+        def threshold(label, value):
+            page.locator(".filter-group .filter").filter(has_text=label).first.click()
+            page.locator(".input-line input").fill(value)
+            page.locator(".input-line button").click()
+        def done():
+            page.locator("dialog").wait_for(state="detached")
+            page.locator("tbody .entry").first.wait_for()
         page.goto(os.getenv("BENCH_URL","http://127.0.0.1:3000/"),wait_until="domcontentloaded")
         page.locator("tbody tr").first.wait_for()
         click("YouTube")
@@ -68,67 +81,84 @@ def main():
         click("保存并接入")
         page.locator(".archive-btn").wait_for()
         page.locator("#search").fill("unit")
-        finder()
-        expect(page.locator(".creator-fields select").first).to_have_value("youtube")
-        page.get_by_label("粉丝上限",exact=True).fill("7500")
-        expect(page.get_by_role("button",name="核对费用")).to_be_disabled()
-        page.get_by_label("粉丝上限",exact=True).fill("10000")
-        page.get_by_label("粉丝下限",exact=True).fill("1000")
-        page.get_by_label("最多作者数",exact=True).select_option("3")
-        click("核对费用")
-        expect(page.locator(".billing")).to_contain_text("$0.0060")
-        expect(page.locator(".target")).to_contain_text("1,000 – 10,000")
-        click("取消")
+        assert not page.locator(".creator-entry").count()
+        # Use only the existing two dropdowns. Never select a second platform or an author.
+        threshold("粉丝","7500")
+        page.locator(".filter-group .filter").filter(has_text="倍数").first.click()
+        click("5 倍以上")
         assert not requests
-        click("核对费用")
-        click("确认付费并执行")
-        expect(page.locator(".creator-result")).to_have_count(1)
-        assert len(requests)==1 and requests[0]["job"]=="youtube.creators"
-        assert (requests[0]["minFans"],requests[0]["maxFans"],requests[0]["take"]) == (1000,10000,3)
-        click("核对费用")
-        expect(page.locator(".creator-report")).to_contain_text("复用 1 次")
-        click("看作品 · 免费 $0.00")
-        expect(page.locator("tbody")).to_contain_text("15.0×")
-        assert len(requests)==2 and requests[-1]["job"]=="youtube.history"
-        page.reload()
-        page.locator(".archive-btn").wait_for()
-        finder()
-        page.locator(".creator-recent summary").click()
-        page.locator(".creator-recent button").first.click()
-        expect(page.locator(".creator-result")).to_have_count(1)
-        assert len(requests)==2
+        page.locator("#search").press("Enter")
+        expect(page.locator(".review-limits")).to_contain_text("7,500")
+        expect(page.locator(".review-limits")).to_contain_text("5×")
+        expect(page.locator(".review-total")).to_contain_text("$0.0100")
+        expect(page.locator(".review-lines")).to_contain_text("0 – 10,000")
+        assert not page.locator("dialog input,dialog select").count()
         page.keyboard.press("Escape")
-        click("X 图文")
-        expect(page.locator(".creator-entry")).to_have_count(0)
-        for platform,site,bands in [
-            ("抖音","douyin",["under_1k","1k_to_10k"]),
-            ("小红书","xhs",["under_100","100_to_1k","1k_to_10k"])]:
+        assert not requests
+        review()
+        confirm()
+        done()
+        assert [r["job"] for r in requests] == ["youtube.creators","youtube.history"],requests
+        assert requests[0]["criteria"]=={"maxFollowers":7500,"minMultiple":5}
+        assert requests[0]["maxFans"]==10000 and requests[1]["criteria"]["author"]["followers"]==2000
+        assert all(r["criteria"]["minMultiple"]==5 and r["criteria"]["maxFollowers"]==7500 for r in requests)
+        expect(page.locator("tbody")).to_contain_text("youtube work 0")
+        expect(page.locator("tbody")).not_to_contain_text("youtube work 1")
+        expect(page.locator("tbody")).to_contain_text("N/A")
+        page.locator(".filter-summary button").filter(has_text="查看未达标").click()
+        expect(page.locator("tbody")).to_contain_text("youtube work 1")
+        threshold("倍数","4.99")
+        expect(page.locator("tbody tr")).to_have_count(3)
+        page.locator("#search").fill("unit")
+        review()
+        expect(page.locator(".review-total")).to_contain_text("$0.0000")
+        page.locator("dialog .actions .primary").click()
+        done()
+        assert len(requests)==2
+        # Custom ratio, exact cap, and deduplication across intersecting bands.
+        for platform, jobs in [("抖音",2),("小红书",3)]:
             click(platform)
-            page.locator("#search").fill("local")
-            finder()
-            n=len(requests)
-            click("核对费用")
-            expect(page.locator("dialog .target")).to_have_count(len(bands))
-            assert len(requests)==n
-            click("确认付费并执行")
-            expect(page.locator(".creator-result")).to_have_count(len(bands))
-            assert [item["band"] for item in requests[n:]]==bands
-            assert all(item["job"] == site+".creators" for item in requests[n:])
-            click("看作品 · 查价")
-            click("取消")
-            assert len(requests)==n+len(bands)
-            if site=="xhs":
-                finder()
-                click("核对费用")
-                expect(page.locator(".creator-result")).to_have_count(3)
-                click("看作品 · 查价")
-                click("确认付费并执行")
-                expect(page.locator("tbody")).to_contain_text("xhs work")
-                assert requests[-1]["job"]=="xhs.creatorPosts" and len(requests)==n+4
-        assert not errors, errors
+            page.locator("#search").fill("unit")
+            before=len(requests)
+            review()
+            if platform=="小红书":
+                expect(page.locator(".review-limits")).not_to_contain_text("倍数")
+            else:
+                expect(page.locator(".review-limits")).to_contain_text("4.99×")
+            confirm()
+            expect(page.get_by_role("dialog",name="确认读取近期作品")).to_be_visible()
+            expect(page.locator(".review-total")).to_contain_text("$0.0020")
+            assert len(requests)==before+jobs
+            assert all(r["job"].endswith(".creators") for r in requests[before:])
+            confirm()
+            done()
+            assert len(requests)==before+jobs+1 and requests[-1]["job"].endswith(".creatorPosts")
+            assert all(r["criteria"]["minMultiple"]==(4.99 if platform=="抖音" else None)
+                       and r["criteria"]["maxFollowers"]==7500 for r in requests[before:])
+        click("抖音")
+        page.locator("#search").fill("early")
+        before=len(requests)
+        review()
+        confirm()
+        expect(page.get_by_role("dialog",name="确认读取近期作品")).to_be_visible()
+        assert len(requests)==before+1 and requests[-1]["band"]=="under_1k"
+        page.keyboard.press("Escape")
+        review()
+        expect(page.locator(".review-total")).to_contain_text("$0.0000")
+        page.keyboard.press("Escape")
+        assert len(requests)==before+1
+        click("TikTok")
+        page.locator("#search").fill("unit")
+        page.set_viewport_size({"width":375, "height":820})
+        review()
+        assert page.locator("dialog").evaluate("e => e.scrollWidth <= e.clientWidth")
+        confirm()
+        page.locator("dialog").wait_for(state="detached")
+        assert [r["job"] for r in requests[-2:]] == ["tiktok.creators","tiktok.history"]
+        assert requests[-1]["target"]=="creator"
+        assert not errors,errors
         browser.close()
-        print("PASS. Server ranges, cache isolation, independent consent and selected-author works.")
-
+        print("PASS. Integrated thresholds, Enter, payment gates, provider ranges, exact ratios, cache and mobile.")
 
 if __name__=="__main__":
     main()

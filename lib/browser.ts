@@ -1,3 +1,4 @@
+import { sameCriteria } from './creators';
 import { isCreatorSearch, isCreatorSource } from './creators';
 import { tr } from './i18n';
 import { appPath } from './path';
@@ -173,7 +174,7 @@ export class Engine {
         original?.scope &&
         (original.scope !== this.scope ||
           original.job !== s.job ||
-          original.target !== s.target ||
+          original.target !== s.target || !sameCriteria(original.criteria, s.criteria) ||
           original.minFans !== s.minFans || original.maxFans !== s.maxFans || original.band !== s.band ||
           original.take !== s.take || original.newest !== s.newest)
       )
@@ -282,6 +283,7 @@ export class Engine {
         };
       if (r.state === 'rejected') e.chargedSlot = false;
       e.received = r.received;
+      e.selection = r.selection;
       e.endpoint = r.endpoint ?? e.endpoint;
       await this.record(e);
       if (r.state !== 'done' || !r.payload || emptySearch) {
@@ -290,8 +292,13 @@ export class Engine {
         const pause = e.retryAt ? tr("请在 {0} 后重试此接口。", stamp(e.retryAt)) : '';
         // Empty pages still count toward the bill. Let a confirmed batch
         // continue with the other keywords without caching this page.
-        if (emptySearch && r.payload)
+        if (emptySearch && r.payload) {
+          // An empty native band is a successful paid lookup, too. Do not
+          // re-buy that band when changing only the post threshold.
+          if (s.criteria && isCreatorSource(s.job) && !r.error)
+            await (await db()).put('cache', { key: cacheKey(this.scope, s), data: r.payload, expires: Date.now() + DAY });
           return { result: r.payload, cached: false, received: 0, notice: error + charge };
+        }
         throw new RequestError(
           error + charge + pause, r.http || 0, e.quota,
           !original && !isPaid(s.job) && !e.quota?.siteLimited &&

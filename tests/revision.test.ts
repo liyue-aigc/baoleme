@@ -107,8 +107,13 @@ test('未达标列表仅限当前平台、关键词和关注词，收藏、社�
   for (const platform of ['reddit', 'xhs'] as const) {
     const other = filterFeed([{ ...data[0], platform }], { ...settings,
       page:platform === 'reddit' ? 'reddit' : 'home', site:platform });
-    assert.equal(other.excluded.length, 0);
-    assert.equal(other.list.length, 1);
+    assert.equal(other.excluded.length, platform === 'xhs' ? 1 : 0);
+    assert.equal(other.list.length, platform === 'xhs' ? 0 : 1);
+    if (platform === 'xhs') {
+      assert.equal(other.counts.fans, 1);
+      assert.equal(other.counts.ratio, 0);
+      assert.equal(filterFeed([{ ...data[0], platform, followers: 200 }], { ...settings, site: platform }).list.length, 1);
+    }
   }
 });
 test('平台加内容 ID 唯一，合并命中关键词，不丢已缓存字幕', () => {

@@ -236,6 +236,7 @@ function Stats({ r, limits }: { r: Item; limits?: Thresholds }) {
   if (r.platform === 'xhs')
     return (
       <div className="stats">
+        <span>{tr("粉丝")} {compact(r.followers)}</span>
         <span>{tr("赞")} {compact(r.likes)}</span>
         <span>{tr("收藏")} {compact(r.saves)}</span>
         <span>{tr("评论")} {compact(r.comments)}</span>
@@ -275,7 +276,7 @@ export function Results({
   const cols: Order[] = rd
     ? ['score', 'comments', 'time']
     : notes
-      ? ['likes', 'saves', 'comments', 'time']
+      ? ['fans', 'likes', 'saves', 'comments']
       : ['fans', 'views', 'likes', 'ratio'];
   const mixed = !rd && list.some((r) => r.platform === 'reddit' || (r.platform === 'xhs' && !notes));
   return (

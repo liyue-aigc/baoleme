@@ -20,12 +20,17 @@ def main():
                 return route.fulfill(json={"catalog":[]})
             job = args.get("job")
             if action == "quote":
-                quotes.append(job)
+                if not job.endswith(".creators"):
+                    quotes.append(job)
                 return route.fulfill(json={"quote":{"job":job,"provider":"test","endpoint":"/test",
                     "route":"intercepted","micros":1500,"per":"page","approx":None,
                     "expires":int(time.time()*1000)+120000}})
             if action != "run":
                 return route.abort()
+            if job in ("youtube.search","youtube.paid.search"):
+                assert args["criteria"] == {"maxFollowers":10000, "minMultiple":10}
+                if "consent" in args:
+                    assert args["consent"]["criteria"] == args["criteria"]
             runs.append((job,args["target"]))
             if args["target"] == "switch-test":
                 held.append(route)
@@ -48,7 +53,11 @@ def main():
             modal.wait_for()
             return modal
         def update():
-            page.locator(".tools .primary").click()
+            btn = page.locator(".tools .primary")
+            integrated = "搜索爆款" in btn.inner_text()
+            btn.click()
+            if integrated:
+                page.locator("dialog:has(.search-review) .actions button").first.click()
         page.goto(os.getenv("BENCH_URL","http://127.0.0.1:3000/"), wait_until="domcontentloaded")
         page.locator("tbody tr").first.wait_for()
         button("YouTube")

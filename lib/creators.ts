@@ -1,6 +1,7 @@
+import { ratio } from './metrics';
 import { tr } from './i18n';
 import { fmt, type Creator, type CreatorPlatform, type FanFilter, type Job,
-  type OutlierItem, type Quote, type RequestSpec } from './model';
+  type OutlierItem, type Quote, type RequestSpec, type SearchCriteria, type SearchCounts } from './model';
 
 export const creatorJobs = {
   youtube: 'youtube.creators', tiktok: 'tiktok.creators',
@@ -63,4 +64,62 @@ export function attachCreator(r: OutlierItem, c?: Creator): OutlierItem {
     authorId: !r.authorId || r.authorId === r.handle ? c.id || r.authorId : r.authorId,
     followers: r.followers ?? c.followers,
   };
+}
+
+// Fetch only the native ranges that intersect [0, cap]. Recheck exact counts
+// before spending a second request on a creator in a rounded-up range.
+export const authorsPerPlatform = 5;
+export function creatorPlan(site: CreatorPlatform | 'all', target: string, cap: number, multiple: number): RequestSpec[] {
+  const criteria = { maxFollowers: cap, minMultiple: site === 'xhs' ? null : multiple };
+  if (site === 'all') return (['tiktok', 'youtube'] as const)
+    .flatMap(p => creatorPlan(p, target, cap, multiple));
+  const job = creatorJobs[site];
+  if (site === 'douyin' || site === 'xhs') {
+    const ceilings = site === 'douyin' ? [1000, 10000, 100000, 1000000, Infinity]
+      : [100, 1000, 10000, 100000, Infinity];
+    const end = ceilings.findIndex(n => cap <= n);
+    return ranges[site].slice(0, end + 1).map(band => ({ job, target, criteria, band }));
+  }
+  const step = cap <= 5000 ? 1000 : 5000;
+  return [{ job, target, criteria, minFans: 0, maxFans: Math.ceil(cap / step) * step, take: authorsPerPlatform }];
+}
+
+export type WorkTask = { request: RequestSpec; creator: Creator };
+export function workPlan(creators: Creator[], criteria: SearchCriteria) {
+  const tasks: WorkTask[] = [], seen = new Set<string>();
+  const count = new Map<string, number>();
+  for (const c of creators) {
+    const spec = creatorWorks(c);
+    if (!spec || c.followers == null || c.followers > criteria.maxFollowers) continue;
+    const key = spec.job + ':' + spec.target;
+    const n = count.get(c.platform) || 0;
+    if (seen.has(key) || n >= authorsPerPlatform) continue;
+    count.set(c.platform, n + 1);
+    seen.add(key);
+    const author = { id: c.id, handle: c.handle, followers: c.followers };
+    tasks.push({ creator: c, request: { ...spec, criteria: { ...criteria, author } } });
+  }
+  return tasks;
+}
+
+export function sameCriteria(a?: SearchCriteria, b?: SearchCriteria) {
+  return a === b || (!!a && !!b && a.maxFollowers === b.maxFollowers && a.minMultiple === b.minMultiple &&
+    a.author?.id === b.author?.id && a.author?.handle === b.author?.handle &&
+    a.author?.followers === b.author?.followers);
+}
+
+// Count on unrounded views / actual followers. Never multiply by the cap,
+// substitute account-average views, or discard the raw page from the cache.
+export function selectionStats(items: OutlierItem[], criteria: SearchCriteria): SearchCounts {
+  const counts = { matched: 0, excluded: 0, unknown: 0 };
+  for (const item of items) {
+    const r = criteria.author && item.platform !== 'reddit' && item.platform !== 'x'
+      ? attachCreator(item, { ...criteria.author, platform: item.platform, name: '', url: '' }) : item;
+    const value = ratio(r);
+    if ((r.followers != null && r.followers > criteria.maxFollowers) ||
+        (value !== null && criteria.minMultiple !== null && value < criteria.minMultiple)) counts.excluded++;
+    else if (r.followers == null || (criteria.minMultiple !== null && value === null)) counts.unknown++;
+    else counts.matched++;
+  }
+  return counts;
 }

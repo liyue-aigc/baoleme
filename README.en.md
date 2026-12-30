@@ -40,25 +40,29 @@ Get a key from [freeapi.so](https://freeapi.so) without a card or [create one in
 
 To switch keys, open the panel again and choose **Save new key**. **Disconnect & clear** removes the local connection. Revoke a key in your Monid account.
 
-### 2. Scan a focused keyword
+### 2. Search with a follower cap and a minimum ratio
 
-Suppose you're making a video about AI filmmaking. Click **+** next to **Keywords**, add `AI video`, select it, then click **Free scan**. Try a phrase your audience would actually use.
+1. Select **YouTube**, press `/` and enter `AI Agent`, or choose a followed keyword.
+2. Set **Followers ≤ 10K** and **Ratio ≥ 5×** above the list. Custom values such as 7,500 and 4.99× work too. Changes immediately recalculate saved results without making requests.
+3. Click **Find outliers** or press Enter. Check the keyword, both thresholds, platform, actual query range and maximum cost. **Confirm & pay** starts a paid account search, then automatically reads recent posts from up to five eligible accounts per platform. Individual posts may omit the keyword.
+4. To stay free, choose **Free scan** in the same dialog. Free keyword endpoints return posts first, then both filters apply. An empty search uses the selected keyword or all followed keywords. Automatic scans use free calls only.
 
-- Select **YouTube**, **TikTok** or **Reddit trends** first. Searches and follow-up requests stay on that platform. **All platforms** scans all three. Reddit posts have their own view.
-- Press `/` to focus search. Typing filters local results. Click **Free scan** to fetch that phrase. An empty box uses the selected keyword or all followed keywords.
-- Defaults are **Followers ≤ 10K** and **Ratio ≥ 10×**. If the follower count is zero or a metric is missing, the post stays visible with an `N/A` ratio and counts separately as unverified. Known limits still apply.
+**Which posts qualify?** At 5×, an author with 2,000 followers needs 10,000 views. A post with 9,999 views falls short. The current Monid endpoints do not accept a per-post ratio. The app divides each post’s views by actual followers. The cap and the account’s average views do not enter the calculation. Missing views, unknown followers or zero followers give `N/A` and do not count as hits. Reading posts that fall short can still cost money.
 
 Click **Show excluded · No quota used** above the list to see which posts went over the follower limit, fell below the minimum ratio, or missed both. Each post has its own explanation. If none qualify, all appear automatically. **Back to results** restores your view. This also works on saved scans without fetching again. [View the excluded posts list (offline demo)](./docs/guide/en-excluded.png)
 
 **Looking for smaller creators?** Check the lowest known follower count and how many posts are within your cap. Choose **Show only creators within cap** to include those below the ratio threshold. Changing the ratio filters saved results at no cost. If everyone is above the cap, try a more specific keyword. When available, the X public index can search the last seven days and TikTok can search by newest. These actions use free calls and may still return large accounts.
 
-#### Find creators by follower count before fetching posts
+#### Platform coverage
 
-1. Select a platform and choose **Find by followers**. This sends the range to Monid. **Free scan** still searches content by keyword.
-2. For example, on YouTube enter `AI Agent`, set the range to `1000`–`10000` subscribers and request up to `3` creators. Review the live estimate and confirm payment to run the creator search.
-3. Choose a creator to see recent posts. TikTok and YouTube use free calls first. Douyin and RedNote require separate price checks and confirmation. The feed may include posts unrelated to your keyword. **Recent searches** reopens cached creators for 24 hours without paying again.
+| Platform | Search and billing |
+| --- | --- |
+| TikTok, YouTube | Paid per creator returned. Caps round up to the next supported 1,000 up to 5,000, then 5,000. Recent posts use free calls first. Wait or approve a separate charge if the quota runs out |
+| Douyin, RedNote | Each follower band has its own charge. A 10K cap covers two and three bands respectively. Reading posts requires another confirmation. RedNote provides no public views, so only follower limits and engagement are available |
+| All platforms | Follower search covers TikTok and YouTube. Free scans also cover Reddit, with a separate community view |
+| X, Reddit | Both filters apply after fetching X posts. Reddit uses community metrics |
 
-TikTok and YouTube accept inclusive bounds in steps of 1,000 up to 5,000, then 5,000. Billing is per returned creator. Douyin and RedNote use preset ranges. Searching up to 10K takes two and three calls respectively, or you can select a single band. Douyin filters keyword candidates only. RedNote counts are approximate. The X integration filters retrieved posts locally. Reddit uses community metrics. Neither offers this creator search here.
+With a cap of 7,500, YouTube queries up to 10K and skips reading accounts with over 7,500 or unknown followers. Account and post results are cached for 24 hours. Adjusting only the ratio reuses existing results.
 
 ### 3. Read the opening and follow-up
 
@@ -89,9 +93,7 @@ Translation runs on the device with no additional translation API charge. Unsupp
 | Douyin | **Douyin chart** covers 24 hours. **Search Douyin videos** uses a separate paid keyword search with no follower cap. Missing metrics display as `N/A`. Confirm details and transcripts separately |
 | RedNote | **Find notes** shows likes, saves and comments. Without views, ratios are unavailable. Preserve URL parameters |
 
-On Douyin or RedNote, enter a keyword and press Enter to check the price. An empty local list only reflects saved content. If the provider is at capacity, wait until the indicated time or choose a different search. The app never switches to another paid route on its own. Empty paid pages are not cached. The previous list stays available and a new run requires confirmation.
-
-Select **Review costs** to check the endpoint, price, call count and maximum cost. Only **Confirm & pay** submits a paid request. Price changes halt execution. Empty results can still cost money, so check the ledger.
+Check the endpoint, price, quantity and maximum cost before selecting **Confirm & pay**. A changed price stops execution. Empty ordinary keyword searches can be quoted again. Successful empty follower ranges are cached to avoid repeat charges. Check the ledger even if there are no results.
 
 ## Privacy and source
 

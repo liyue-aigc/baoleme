@@ -20,7 +20,7 @@ import {
   Globe2,
 } from 'lucide-react';
 import { compact, columns, type Page, type Order, type Site } from '@/lib/feed';
-import { platforms, type Platform } from '@/lib/model';
+import { fmt, platforms, type Platform } from '@/lib/model';
 import type { Budget } from '@/lib/quota';
 
 export function Logo({ p }: { p: Platform }) {
@@ -337,7 +337,7 @@ export function Toolbar({
   const options: Order[] = rd
     ? ['score', 'comments', 'time']
     : notes
-      ? ['likes', 'saves', 'comments', 'time']
+      ? ['likes', 'saves', 'comments', 'fans', 'time']
       : ['ratio', 'views', 'fans', 'likes', 'time'];
   if (page === 'stars') options.unshift('saved');
   const tabs: Site[] =
@@ -373,22 +373,22 @@ export function Toolbar({
         )}
       </div>
       <div className="filter-group" ref={root}>
-        {strict && (
-          <>
+        {(strict || (notes && page !== 'stars')) && (
             <button
               className={'btn filter ' + (cap !== 10000 ? 'used' : '')}
               onClick={(e) => show(e.currentTarget, 'cap')}
             >
-              {tr("粉丝 ≤")} {compact(cap)}
+              {tr("粉丝 ≤")} {cap % 10000 ? fmt(cap) : compact(cap)}
               <ChevronDown className="ico" size={15} />
             </button>
+        )}
+        {strict && (
             <button
               className={'btn filter ' + (multiple !== 10 ? 'used' : '')}
               onClick={(e) => show(e.currentTarget, 'multiple')}
             >
               {tr("倍数 ≥")} {multiple}×<ChevronDown className="ico" size={15} />
             </button>
-          </>
         )}
         <button
           aria-label={tr("排序方式")}

@@ -156,6 +156,7 @@ export async function scan({
     at: Date.now(),
     scope: engine.scope,
     keywords,
+    ...(platform !== 'reddit' ? { criteria: { maxFollowers: cap, minMultiple: min } } : {}),
     kind: 'free',
     items: [],
     calls: 0,
@@ -191,6 +192,9 @@ export async function scan({
   }
   async function fetchFree(s: RequestSpec, row?: OutlierItem) {
     if (!belongs(s) || (row && platformOf(s.job) !== row.platform)) return;
+    if (scan.criteria && !s.job.startsWith('reddit.') &&
+        (s.job.endsWith('.search') || s.job === 'x.index' || s.job.endsWith('.history')))
+      s = { ...s, criteria: scan.criteria };
     const defer = () => {
       if (!siteLimited) skipped.push({ request: s, row });
     };

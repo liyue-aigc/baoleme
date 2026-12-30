@@ -34,10 +34,10 @@ export const labels = {
   get 'reddit.post'() { return tr("帖子详情"); },
   get 'reddit.user'() { return tr("用户资料"); },
   get 'reddit.comments'() { return tr("帖子评论"); },
-  get 'tiktok.creators'() { return tr("按粉丝数找作者"); },
-  get 'youtube.creators'() { return tr("按订阅数找频道"); },
-  get 'douyin.creators'() { return tr("按粉丝数找作者"); },
-  get 'xhs.creators'() { return tr("按粉丝数找作者"); },
+  get 'tiktok.creators'() { return tr("账号检索"); },
+  get 'youtube.creators'() { return tr("频道检索"); },
+  get 'douyin.creators'() { return tr("账号检索"); },
+  get 'xhs.creators'() { return tr("账号检索"); },
   get 'douyin.creatorPosts'() { return tr("作者近期作品"); },
   get 'xhs.creatorPosts'() { return tr("作者近期笔记"); },
   get 'tiktok.search'() { return tr("视频搜索"); },
@@ -156,7 +156,16 @@ export type Quote = {
   unit?: 'creator' | 'block20';
 };
 export type FanFilter = { minFans?: number; maxFans?: number; band?: string };
-export type RequestSpec = FanFilter & { job: Job; target: string; take?: number; newest?: true };
+// Workbench thresholds. Provider payloads must only contain supported native fields.
+export type SearchCriteria = {
+  maxFollowers: number;
+  minMultiple: number | null; // Xiaohongshu does not return views.
+  author?: { id: string; handle: string; followers: number };
+};
+export type SearchCounts = { matched: number; unknown: number; excluded: number };
+export type RequestSpec = FanFilter & {
+  job: Job; target: string; take?: number; newest?: true; criteria?: SearchCriteria;
+};
 export type Consent = Omit<RequestSpec, 'job'> & { quote: Quote; confirmed: true };
 export type QuotaHeaders = { limit?: number; remaining?: number; reset?: number; retryAfter?: number; siteLimited?: boolean };
 export type RunResult = {
@@ -172,6 +181,7 @@ export type RunResult = {
   rateLimited?: boolean;
   retryAfter?: number;
   received?: number;
+  selection?: SearchCounts;
 };
 export type Entry = RequestSpec & {
   id: string;
@@ -186,6 +196,7 @@ export type Entry = RequestSpec & {
   endpoint?: string;
   scope: string;
   received?: number;
+  selection?: SearchCounts;
   chargedSlot?: boolean;
   retryAt?: number;
 };
@@ -195,8 +206,9 @@ export type Scan = {
   scope: string;
   at: number;
   keywords: string[];
-  kind: 'free' | Platform;
+  kind: 'free' | 'filtered' | Platform;
   creator?: string;
+  criteria?: SearchCriteria;
   updatedAt?: number;
   items: OutlierItem[];
   calls: number;

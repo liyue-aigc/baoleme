@@ -9,8 +9,9 @@ export type Alternative = { request: RequestSpec & { job: PaidJob }; row?: Outli
 // Only translate an unfinished free action. Never attach consent or submit a run here.
 export function alternative({ request, row, creator }: Unfinished): Alternative | undefined {
   if (isPaid(request.job) || (row && row.platform !== platformOf(request.job))) return;
+  const thresholds = request.criteria ? { criteria: request.criteria } : {};
   if (request.job === 'x.index')
-    return { request: { job: 'x.search', target: request.target, take: 20 } };
+    return { request: { ...thresholds, job: 'x.search', target: request.target, take: 20 } };
   if (request.job === 'x.publicprofile')
     return { request: { job: 'x.profile', target: request.target }, row };
   if (request.job === 'x.replies') {
@@ -31,5 +32,5 @@ export function alternative({ request, row, creator }: Unfinished): Alternative 
   }
   if (job === 'reddit.paid.post' || job === 'reddit.paid.comments')
     target = (row?.id || target).replace(/^t3_/, '');
-  return { request: { job, target, ...(request.newest ? { newest: true as const } : {}) }, row, ...(creator ? {creator} : {}) };
+  return { request: { ...thresholds, job, target, ...(request.newest ? { newest: true as const } : {}) }, row, ...(creator ? {creator} : {}) };
 }

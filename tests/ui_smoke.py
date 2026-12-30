@@ -135,6 +135,7 @@ def main():
         css(".empty").wait_for()
         assert not page.locator("tbody tr").count()
         tab("抖音")
+        css(".tools .primary").click()
         click("查抖音榜")
         css("dialog textarea").fill("one\ntwo\nthree")
         click("核对费用")
@@ -143,7 +144,8 @@ def main():
         assert not runs
         for platform,cta,job in [("抖音","查抖音榜","douyin.search"),("小红书","搜索笔记","xhs.search")]:
             tab(platform)
-            click(cta)
+            css(".tools .primary").click()
+            click("按关键词搜笔记" if platform=="小红书" else cta)
             css("dialog textarea").fill("deterministic")
             click("核对费用")
             click("确认付费并执行")

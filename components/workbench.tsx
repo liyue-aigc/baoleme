@@ -1,5 +1,5 @@
 'use client';
-import { CreatorFinder } from './creators';
+import { FilteredSearch } from './creators';
 import { attachCreator, displayCreator } from '@/lib/creators';
 import { ReadingLanguage, TranslationControls } from './translation';
 import { tr, type Locale, activateLocale } from '@/lib/i18n';
@@ -54,7 +54,7 @@ import {
 } from './panels';
 import { Details, Footer, Results, Incomplete, Empty, FilterSummary } from './results';
 
-type Panel = 'key' | 'usage' | 'archive' | 'add' | 'missing' | 'rules' | 'search' | 'creators' | null;
+type Panel = 'key' | 'usage' | 'archive' | 'add' | 'missing' | 'rules' | 'search' | 'filtered' | null;
 type Task = { requests: RequestSpec[]; row?: Item; creator?: Creator; previous?: Entry };
 type Payment = Task & { price: Quote; billable: RequestSpec[] };
 const updated = <T extends { id: string }>(list: T[], item: T) => [
@@ -181,8 +181,8 @@ export default function Workbench() {
     tick(Date.now());
     const f = read('filters', homeDefaults);
     changeFilter({
-      cap: Number.isInteger(f.cap) && f.cap > 0 ? f.cap : 10000,
-      multiple: Number.isFinite(f.multiple) && f.multiple > 0 ? f.multiple : 10,
+      cap: Number.isInteger(f.cap) && f.cap > 0 && f.cap <= 1e9 ? f.cap : 10000,
+      multiple: Number.isFinite(f.multiple) && f.multiple >= 0.01 && f.multiple <= 1e9 ? f.multiple : 10,
     });
     setTags(read('tags', presets));
     view(read('cards', false));
@@ -217,6 +217,7 @@ export default function Workbench() {
   }, [language, scope, loaded]);
   const { cap, multiple } = filters;
   function setFilter(v: Partial<typeof filters>) {
+    if (archive && last?.criteria) say('');
     const next = { ...filters, ...v };
     changeFilter(next);
     write('filters', { ...read('filters', {}), ...next });
@@ -531,7 +532,7 @@ export default function Workbench() {
         hint(tr('正在读取{0}…', labels[s.job]));
         const consent =
           price && billable.includes(s)
-            ? { confirmed: true as const, quote: price, target: s.target, take: s.take, newest: s.newest, minFans: s.minFans, maxFans: s.maxFans, band: s.band }
+            ? { ...s, confirmed: true as const, quote: price }
             : undefined;
         const call = await engine.execute(s, consent, task.previous);
         const { result, cached } = call;
@@ -565,7 +566,7 @@ export default function Workbench() {
                   : tr('{0}已更新。', labels[s.job])),
           );
         } else if (result.creators) {
-          say(call.notice || tr("作者结果已缓存，可在「按粉丝数找作者」中查看。"));
+          say(call.notice || tr("账号已缓存，重新搜索即可继续读取作品。"));
         } else if (result.items) {
           if (task.creator && !result.items.length) {
             say(call.notice || tr("未返回可用内容。"));
@@ -574,6 +575,7 @@ export default function Workbench() {
           if (task.creator) record.creator = displayCreator(task.creator);
           const p = platformOf(s.job);
           record.kind = isPaid(s.job) ? p : 'free';
+          record.criteria = s.criteria;
           record.keywords.push(s.target);
           if (call.notice) {
             notices.push((task.requests.length > 1 ? '「' + s.target + '」' : '') + call.notice);
@@ -623,6 +625,11 @@ export default function Workbench() {
       return;
     }
     if (lock.current) return;
+    if (!task.previous && !task.row) {
+      task = { ...task, requests: task.requests.map(r =>
+        r.criteria || r.job.startsWith('reddit.') || !r.job.endsWith('.search') ? r :
+          { ...r, criteria: { maxFollowers: cap, minMultiple: r.job.startsWith('xhs.') ? null : multiple } }) };
+    }
     const s = task.requests[0];
     if (!s) return;
     open(null);
@@ -658,17 +665,21 @@ export default function Workbench() {
   }
   const close = () => open(null);
   const resume = (e: Entry) =>
-    void request({ requests: [{ job: e.job, target: e.target, take: e.take, newest: e.newest, minFans: e.minFans, maxFans: e.maxFans, band: e.band }], previous: e });
+    void request({ requests: [{ job: e.job, target: e.target, take: e.take, newest: e.newest, minFans: e.minFans, maxFans: e.maxFans, band: e.band, criteria: e.criteria }], previous: e });
   function doSort(o: Order) {
     direction(order === o && dir === -1 ? 1 : -1);
     sort(o);
   }
-  const canFind = (page === 'home' || page === 'paid') && site !== 'x' && site !== 'reddit';
   const isDomestic = site === 'douyin' || site === 'xhs';
+  const canFind = (page === 'home' && site !== 'x' && site !== 'reddit') || (page === 'paid' && isDomestic);
   const extension = page === 'paid' || (isDomestic && page !== 'stars');
   const nextJob: SearchJob =
     site === 'douyin' ? 'douyin.search' : site === 'xhs' ? 'xhs.search' : 'x.search';
-  const action = () => (extension ? launch(nextJob) : void startFree(site === 'x'));
+  const action = () => {
+    if (canFind) open(scope ? 'filtered' : 'key');
+    else if (extension) launch(nextJob);
+    else void startFree(site === 'x');
+  };
   const hint = page === 'stars' ? tr(" 条收藏") : rd ? tr(" 条社区热帖") : notes ? tr(" 篇笔记") : tr(" 条低粉爆款");
   const heading = page === 'home' ? (historical ? tr("历史爆款") : tr("今日爆款")) : pageNames[page];
   const retryTerm = query.trim() || topic || (last?.keywords.length === 1 ? last.keywords[0] : '');
@@ -683,7 +694,7 @@ export default function Workbench() {
       : site === 'x' && page !== 'paid'
         ? tr("公开索引仅在核实零报价后执行。覆盖有限，扩展搜索和长文需单独付费。")
         : '';
-  const searchEmpty = extension && !!(query.trim() || topic);
+  const searchEmpty = (canFind || extension) && !!(query.trim() || topic);
   const emptyTitle =
     searchEmpty ? tr("当前本地列表没有匹配内容") :
     page === 'stars' && !stars.length
@@ -758,13 +769,7 @@ export default function Workbench() {
               </div>
             </div>
             <LocalSearch value={query} onChange={search}
-              onSubmit={extension ? () => { if (loaded && !busy && !usage.siteLimited) action(); } : undefined}>
-              {canFind && (
-                <button type="button" className="creator-entry" disabled={busy || !loaded}
-                  onClick={() => open(scope ? 'creators' : 'key')}>
-                  <Search size={14} />{tr("按粉丝数找作者")}<span>{tr("付费")}</span>
-                </button>
-              )}
+              onSubmit={canFind || extension ? () => { if (loaded && !busy && !usage.siteLimited) action(); } : undefined}>
               {progress ? (
                 <button
                   className="btn primary"
@@ -784,13 +789,9 @@ export default function Workbench() {
                     disabled={!loaded || busy || usage.siteLimited}
                     onClick={action}
                   >
-                    {busy ? <Spinner /> : extension || delay ? <Search size={16} /> : <RefreshCw size={16} />}
-                    {extension
-                      ? isDomestic
-                        ? nextJob === 'douyin.search'
-                          ? tr("查抖音榜")
-                          : tr("搜索笔记")
-                        : tr("新搜索")
+                    {busy ? <Spinner /> : canFind || extension || delay ? <Search size={16} /> : <RefreshCw size={16} />}
+                    {canFind ? notes ? tr("搜索笔记") : tr("搜索爆款")
+                      : extension ? tr("新搜索")
                       : delay && !usage.siteLimited
                         ? tr("是否付费继续？")
                         : site === 'x'
@@ -841,8 +842,12 @@ export default function Workbench() {
                   <X size={13} />
                 </button>
               )}
-              {site === 'x' && page !== 'stars' && <span>{tr("X 当前只支持在已返回的帖子中筛选粉丝数。")}</span>}
+              {site === 'x' && page !== 'stars' && <span>{tr("X 的粉丝上限和最低倍数仅在返回后核对。")}</span>}
               {archive && last?.creator && <span>{tr("来自 {0} 的近期作品，未按关键词逐条筛选。", last.creator)}</span>}
+              {archive && last?.criteria && !last.creator && <span>
+                {tr("搜索时")} · {last.keywords.join(' / ')} · {tr("粉丝 ≤")} {last.criteria.maxFollowers.toLocaleString('en-US')}
+                {last.criteria.minMultiple !== null && <> · {tr("倍数 ≥")} {last.criteria.minMultiple}×</>}
+              </span>}
               {mention && <span>{mention}</span>}
               {site === 'douyin' && extension && (
                 <button className="plain" disabled={busy} onClick={() => launch('douyin.keyword.search')}>
@@ -930,6 +935,7 @@ export default function Workbench() {
               <Empty
                 title={progress ? tr("正在更新榜单") : emptyTitle}
                 info={
+                  searchEmpty && canFind ? tr("回车按上方条件搜索。付费请求会先展示报价，确认后才执行。") :
                   searchEmpty ? tr("输入框只筛选本地结果。回车查看实时报价，确认付费后才会搜索平台。") :
                   page === 'stars'
                     ? tr("点击内容旁的收藏图标，就能在这里找到。")
@@ -947,7 +953,7 @@ export default function Workbench() {
                   progress
                     ? undefined
                     : searchEmpty
-                      ? tr("查看报价")
+                      ? canFind ? notes ? tr("搜索笔记") : tr("搜索爆款") : tr("查看报价")
                     : query || topic
                       ? tr("恢复默认筛选")
                       : page === 'stars'
@@ -956,6 +962,7 @@ export default function Workbench() {
                           ? tr("返回最近结果")
                           : demo
                             ? tr("连接 Monid Key")
+                            : canFind ? notes ? tr("搜索笔记") : tr("搜索爆款")
                             : extension
                               ? tr("查看报价")
                               : tags.length
@@ -1047,12 +1054,30 @@ export default function Workbench() {
           </div>
         </Modal>
       )}
-      {panel === 'creators' && (
-        <CreatorFinder
-          engine={engine} entries={entries} cap={cap} limited={!usage.remaining}
-          initial={site === 'tiktok' || site === 'youtube' || site === 'douyin' || site === 'xhs' ? site : undefined}
-          topic={query.trim() || topic} close={close}
-          works={(creator, spec) => void request({ requests: [spec], creator })}
+      {panel === 'filtered' && canFind && (
+        <FilteredSearch site={site} engine={engine} cap={cap} multiple={multiple}
+          remaining={usage.remaining} tags={tags} topic={query.trim() || topic} close={close}
+          regular={(word) => {
+            close();
+            if (extension) {
+              if (word) search(word);
+              launch(nextJob);
+            } else void startFree(false, word || undefined);
+          }}
+          finish={(record, message, skipped) => {
+            close();
+            if (record) {
+              updateScan(record);
+              setDay(record.day);
+              chooseArchive(record.id);
+              setOnlySmall(false);
+              setReviewExcluded(false);
+              search(record.keywords[0] || '');
+              follow('');
+            }
+            say(message);
+            if (skipped.length) offerAlternatives(skipped);
+          }}
         />
       )}
       {panel === 'search' && (

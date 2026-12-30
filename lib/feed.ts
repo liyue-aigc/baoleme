@@ -133,7 +133,8 @@ export function filterFeed(rows: Item[], s: Selection) {
   const counts = { fans: 0, ratio: 0, both: 0, known: 0 };
   for (const r of pool) {
     if (r.followers != null) counts.known++;
-    const reason = strict ? exclusion(r, s) : null;
+    const reason = strict ? exclusion(r, s) :
+      notes && s.page !== 'stars' && r.followers != null && r.followers > s.cap ? 'fans' : null;
     if (reason) {
       counts[reason]++;
       excluded.push(r);
@@ -170,7 +171,7 @@ export function filterFeed(rows: Item[], s: Selection) {
     list.sort(compare);
     excluded.sort(compare);
   }
-  const withinCap = strict ? pool.filter((r) => r.followers != null && r.followers <= s.cap).sort(compare) : [];
+  const withinCap = strict || (notes && s.page !== 'stars') ? pool.filter((r) => r.followers != null && r.followers <= s.cap).sort(compare) : [];
   const minimum = pool.reduce<number | null>((n, r) => r.followers == null ? n
     : Math.min(n ?? Infinity, r.followers), null);
   const incomplete = strict ? list.filter((r) => missing(r).length > 0) : [];

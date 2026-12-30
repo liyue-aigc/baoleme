@@ -34,9 +34,13 @@ npm run dev
 - [Cloudflare 配置和上线流程](./cloudflare.md) 记录了官方站点的配置。自行部署时修改 `wrangler.jsonc` 中的 Worker 名称与三个限流命名空间、`cloudflare/worker.ts` 的主机名，并仅绑定自己控制的域名。不要覆盖现有站点的 DNS。
 - MIT 许可适用于本项目代码。外部服务、平台商标及第三方素材仍受各自条款约束。公开演示截图请使用离线模式。未经许可，请勿分发从社交平台抓取的用户数据。
 
-## 按粉丝数检索
+## 粉丝上限与最低爆款倍数
 
-- TikTok 和 YouTube 通过 Leewou `/creators/search` 发送 `filters.creator.followers.min/max`、`filters.content.keywords`、`platform` 和 `page_size`。按返回人数估价，单次请求最多 10 人。
+- 工作台在 `RequestSpec.criteria` 中传递 `maxFollowers` 和 `minMultiple`，小红书的倍数为 `null`，Reddit 不传。两项条件与报价一起确认，付费接续和状态查询保留原条件。代理只把供应商支持的字段写进 Monid `input.body`。
+- `lib/creators.ts` 将上限映射为覆盖区间。按真实粉丝数复核后，每个平台最多自动读取 5 个账号的作品。工作台按每条作品原始播放量除以实际粉丝数判断，按未四舍五入的值比较。代理返回 `selection` 计数，原始结果可供重新筛选。没有按单条倍数过滤的上游参数。
+- 原始缓存按工作区、平台、关键词、实际区间和数量隔离。同一上游请求复用 24 小时，调整倍数不重复抓取。普通付费关键词空页仍可重新查价，成功的空粉丝档位复用缓存。
+
+- TikTok 和 YouTube 通过 Leewou `/creators/search` 发送 `filters.creator.followers.min/max`、`filters.content.keywords`、`platform` 和 `page_size`。按返回人数估价，本次请求上限 5 人。
 - 抖音 `/douyin/creator_search` 和小红书 `/xiaohongshu/search_users` 通过 EveryInfra 发送 `keyword` 和 `follower_range`。每个区间都要独立请求。抖音搜索和作品接口的 `limit` 固定为 20，必须核实每组 20 条的计价说明。
-- 查询作品与搜索作者分别执行。付款确认绑定平台、检索词、区间、数量、计价单位和最新报价，计量价格使用请求范围估算。展示费用以 Monid 返回的 `cost` 为准。
+- 查询作品与搜索作者分别执行。付款确认绑定平台、检索词、粉丝上限、最低倍数、区间、数量、计价单位和最新报价，计量价格使用请求范围估算。展示费用以 Monid 返回的 `cost` 为准。
 - 参考 [Leewou API](https://leewou.com/developers/api)、[抖音账号检索](https://everyinfra.com/en/douyin-api/creator_search)、[小红书账号检索](https://everyinfra.com/en/xiaohongshu-api/search_users)。`tests/fixtures/creator-search.json` 仅保存公开参数和测试用报价，运行时重新查价。

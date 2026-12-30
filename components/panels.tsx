@@ -324,6 +324,10 @@ export function Usage({
           <p>
             {e.endpoint} · {e.target}
             {isCreatorSearch(e.job) && (e.band || e.maxFans != null) && <> · {fanLabel(e)}</>}
+            {e.criteria && <> · {tr("粉丝 ≤")} {e.criteria.maxFollowers.toLocaleString('en-US')}
+              {e.criteria.minMultiple !== null && <> · {tr("倍数 ≥")} {e.criteria.minMultiple}×</>}
+            </>}
+            {e.selection && <> · {tr("返回时达标 {0} 条，数据不足 {1} 条", e.selection.matched, e.selection.unknown)}</>}
           </p>
           <small>
             {stamp(e.at)}　{(e.duration / 1000).toFixed(1)} {tr("秒")}　{states[e.state]}{' '}
@@ -373,7 +377,7 @@ export function Archive({
             .map((s) => (
               <button key={s.id} className="option" onClick={() => pick(d, s.id)}>
                 <span>
-                  {stamp(s.at).slice(-5)}　{s.kind === 'free' ? '' : platforms[s.kind] + ' · '}
+                  {stamp(s.at).slice(-5)}　{s.kind === 'free' ? '' : s.kind === 'filtered' ? 'TikTok / YouTube · ' : platforms[s.kind] + ' · '}
                   {s.keywords.join(' / ')}
                 </span>
                 <small>{tr('{0} 条', s.items.length)}</small>
@@ -658,6 +662,9 @@ export function Confirm({
         <p className="target" key={r.target + (r.band || "")}>
           {r.target}{r.newest && tr(' · 最新发布')}
           {isCreatorSearch(r.job) && <> · {tr("粉丝数")} {fanLabel(r)}</>}
+          {r.criteria && <> · {tr("粉丝 ≤")} {r.criteria.maxFollowers.toLocaleString('en-US')}
+            {r.criteria.minMultiple !== null && <> · {tr("倍数 ≥")} {r.criteria.minMultiple}×</>}
+          </>}
         </p>
       ))}
       <div className="billing">

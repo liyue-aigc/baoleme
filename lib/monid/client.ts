@@ -1,4 +1,4 @@
-import { creatorLimit, estimate, isCreatorSearch, isCreatorSource, validFanFilter } from '../creators';
+import { creatorLimit, creatorPlan, creatorWorks, sameCriteria, selectionStats, estimate, isCreatorSearch, isCreatorSource, validFanFilter } from '../creators';
 import { array, normalize, object } from './normalizers';
 import {
   isPaid,
@@ -10,6 +10,8 @@ import {
   type Catalog,
   type Quote,
   type RequestSpec,
+  type SearchCriteria,
+  type CreatorPlatform,
   type RunResult,
   type QuotaHeaders,
 } from '../model';
@@ -104,6 +106,28 @@ function endpoint(job: Job) {
     job.startsWith('x.') || job === 'douyin.keyword.search' || isSocialPaid(job) ? 'anyapi' : 'everyinfra';
   return { provider, endpoint: paid[job][0] };
 }
+function readCriteria(input: unknown, job: Job, target: string): SearchCriteria | undefined {
+  if (input === undefined) return;
+  const { maxFollowers, minMultiple, author } = object(input);
+  const invalid = () => new Problem('输入不符合当前接口约束，未发起调用。', 409);
+  if (typeof maxFollowers !== 'number' || !Number.isSafeInteger(maxFollowers) ||
+      maxFollowers < 1 || maxFollowers > 1e9 || job.startsWith('reddit.') ||
+      (job.startsWith('xhs.') ? minMultiple !== null :
+        typeof minMultiple !== 'number' || !Number.isFinite(minMultiple) || minMultiple < 0.01 || minMultiple > 1e9))
+    throw invalid();
+  const criteria: SearchCriteria = { maxFollowers, minMultiple: minMultiple as number | null };
+  if (author !== undefined) {
+    const { id, handle, followers } = object(author);
+    if (typeof id !== 'string' || typeof handle !== 'string' || id.length > 500 || handle.length > 500 ||
+        typeof followers !== 'number' || !Number.isSafeInteger(followers) || followers < 0 || followers > maxFollowers)
+      throw invalid();
+    const platform = job.split('.')[0] as CreatorPlatform;
+    const work = creatorWorks({ platform, id, handle, followers, name: '', url: '' });
+    if (!work || work.job !== job.replace('.paid.', '.') || work.target !== target) throw invalid();
+    criteria.author = { id, handle, followers };
+  }
+  return criteria;
+}
 export function parseSpec(data: Dict): RequestSpec {
   const job = identify(data.job);
   const target = typeof data.target === 'string' ? data.target.trim() : '';
@@ -151,18 +175,24 @@ export function parseSpec(data: Dict): RequestSpec {
   if (!validFanFilter(job, data) || (isCreatorSearch(job) && target.length > 200) ||
       (job.endsWith('.creatorPosts') && !/^[a-zA-Z0-9_.=-]{1,300}$/.test(target)))
     throw new Problem('输入不符合当前接口约束，未发起调用。', 409);
+  const criteria = readCriteria(data.criteria, job, target);
+  const filters = criteria ? { criteria } : {};
   if (isCreatorSearch(job)) {
+    if (criteria && !creatorPlan(job.split('.')[0] as CreatorPlatform, target,
+        criteria.maxFollowers, criteria.minMultiple ?? 1).some(s =>
+          s.band === data.band && s.minFans === data.minFans && s.maxFans === data.maxFans && s.take === data.take))
+      throw new Problem('输入不符合当前接口约束，未发起调用。', 409);
     if (data.newest !== undefined) throw new Problem('输入不符合当前接口约束，未发起调用。', 409);
     return creatorLimit(job)
-      ? { job, target, minFans: Number(data.minFans), maxFans: Number(data.maxFans), take: Number(data.take) }
-      : { job, target, band: String(data.band) };
+      ? { ...filters, job, target, minFans: Number(data.minFans), maxFans: Number(data.maxFans), take: Number(data.take) }
+      : { ...filters, job, target, band: String(data.band) };
   }
   const take = job === 'x.search' ? Number(data.take ?? 20) : undefined;
   if (take !== undefined && (!Number.isInteger(take) || take < 1 || take > 20))
     throw new Problem('单页展示上限为 1 到 20 条。');
   if (data.newest !== undefined && (data.newest !== true || !['tiktok.search', 'tiktok.paid.search'].includes(job)))
     throw new Problem('输入不符合当前接口约束，未发起调用。', 409);
-  return { job, target, take, ...(data.newest === true ? { newest: true as const } : {}) };
+  return { ...filters, job, target, take, ...(data.newest === true ? { newest: true as const } : {}) };
 }
 export function freeInput(req: RequestSpec) {
   const t = req.target;
@@ -385,6 +415,7 @@ export function approve(req: RequestSpec, consent: unknown, current: Quote) {
   if (
     c.confirmed !== true ||
     c.target !== req.target ||
+    !sameCriteria(req.criteria, readCriteria(c.criteria, req.job, req.target)) ||
     c.take !== req.take ||
     c.newest !== req.newest ||
     c.minFans !== req.minFans || c.maxFans !== req.maxFans || c.band !== req.band ||
@@ -664,6 +695,7 @@ export async function run(
     const unmatched = received === 0 && Number(b.resultCount) > 0;
     return {
       ...common, state: 'done', payload, received,
+      ...(req.criteria && payload.items ? { selection: selectionStats(payload.items, req.criteria) } : {}),
       ...(unmatched ? { error: '接口有返回，但无法解析内容。请在账单核对原请求。' } : {}),
     };
   } catch (err) {
