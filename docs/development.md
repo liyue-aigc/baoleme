@@ -24,7 +24,7 @@ npm run dev
 | `npm install -g ./dist/baoleme.tgz` | 在本机安装刚构建的版本 |
 | `npm run build:cf` | 生成独立的 Cloudflare Worker 入口和前端静态文件 |
 
-可选的浏览器测试使用 Python、Playwright 和 Chrome。在本机服务运行时分别执行 `python tests/ui_smoke.py`、`python tests/continuation_smoke.py` 和 `python tests/domestic_smoke.py`，所有 Monid 请求都会在测试浏览器内拦截。`BENCH_URL` 可以指定其他测试地址。
+可选的浏览器测试使用 Python、Playwright 和 Chrome。在本机服务运行时分别执行 `python tests/ui_smoke.py`、`python tests/continuation_smoke.py`、`python tests/domestic_smoke.py` 和 `python tests/creators_smoke.py`，所有 Monid 请求都会在测试浏览器内拦截。`BENCH_URL` 可以指定其他测试地址。
 
 ## 修改与自部署
 
@@ -33,3 +33,10 @@ npm run dev
 - `app/api/monid/[action]/route.ts` 处理同源请求。`lib/monid` 负责转发、报价、费用上限和字段归一化。请勿输出真实请求头、API 凭证或工作区信息。
 - [Cloudflare 配置和上线流程](./cloudflare.md) 记录了官方站点的配置。自行部署时修改 `wrangler.jsonc` 中的 Worker 名称与三个限流命名空间、`cloudflare/worker.ts` 的主机名，并仅绑定自己控制的域名。不要覆盖现有站点的 DNS。
 - MIT 许可适用于本项目代码。外部服务、平台商标及第三方素材仍受各自条款约束。公开演示截图请使用离线模式。未经许可，请勿分发从社交平台抓取的用户数据。
+
+## 按粉丝数检索
+
+- TikTok 和 YouTube 通过 Leewou `/creators/search` 发送 `filters.creator.followers.min/max`、`filters.content.keywords`、`platform` 和 `page_size`。按返回人数估价，单次请求最多 10 人。
+- 抖音 `/douyin/creator_search` 和小红书 `/xiaohongshu/search_users` 通过 EveryInfra 发送 `keyword` 和 `follower_range`。每个区间都要独立请求。抖音搜索和作品接口的 `limit` 固定为 20，必须核实每组 20 条的计价说明。
+- 查询作品与搜索作者分别执行。付款确认绑定平台、检索词、区间、数量、计价单位和最新报价，计量价格使用请求范围估算。展示费用以 Monid 返回的 `cost` 为准。
+- 参考 [Leewou API](https://leewou.com/developers/api)、[抖音账号检索](https://everyinfra.com/en/douyin-api/creator_search)、[小红书账号检索](https://everyinfra.com/en/xiaohongshu-api/search_users)。`tests/fixtures/creator-search.json` 仅保存公开参数和测试用报价，运行时重新查价。

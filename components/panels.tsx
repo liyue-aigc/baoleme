@@ -1,3 +1,4 @@
+import { estimate, fanLabel, isCreatorSearch } from '@/lib/creators';
 import { tr } from '@/lib/i18n';
 import { appPath } from '@/lib/path';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -322,6 +323,7 @@ export function Usage({
           </div>
           <p>
             {e.endpoint} · {e.target}
+            {isCreatorSearch(e.job) && (e.band || e.maxFans != null) && <> · {fanLabel(e)}</>}
           </p>
           <small>
             {stamp(e.at)}　{(e.duration / 1000).toFixed(1)} {tr("秒")}　{states[e.state]}{' '}
@@ -653,8 +655,9 @@ export function Confirm({
         {platforms[platformOf(q.job)]} · {labels[q.job]}
       </strong>
       {requests.map((r) => (
-        <p className="target" key={r.target}>
+        <p className="target" key={r.target + (r.band || "")}>
           {r.target}{r.newest && tr(' · 最新发布')}
+          {isCreatorSearch(r.job) && <> · {tr("粉丝数")} {fanLabel(r)}</>}
         </p>
       ))}
       <div className="billing">
@@ -666,27 +669,28 @@ export function Confirm({
         <span>{q.route}</span>
         <b>{tr("单次范围")}</b>
         <span>
-          {q.per === 'page'
+          {q.unit === 'creator' ? tr('最多 {0} 位作者', requests[0].take!) : q.per === 'page'
             ? tr("1 页") +
               (q.approx ? tr(q.provider === 'everyinfra' ? '，最多 {0} 条' : '，约 {0} 条', q.approx) : '')
             : tr("1 条")}
         </span>
-        {requests[0].take && (
+        {q.job === 'x.search' && requests[0].take && (
           <>
             <b>{tr("本地展示")}</b>
             <span>{tr('每页最多 {0} 条', requests[0].take)}</span>
           </>
         )}
-        <b>{tr("单价 × 次数")}</b>
+        <b>{q.unit === 'creator' ? tr("单价 × 作者上限") : q.unit === 'block20' ? tr("每 20 条一组") : tr("单价 × 次数")}</b>
         <span>
-          {usd(q.micros)} × {requests.length}
+          {usd(q.micros)} × {q.unit === 'creator' ? requests[0].take : requests.length}
         </span>
-        <b>{tr("最高花费")}</b>
-        <strong>{usd(totalMicros(q.micros, requests.length))} USD</strong>
+        <b>{q.unit ? tr("预估最高花费") : tr("最高花费")}</b>
+        <strong>{usd(totalMicros(estimate(q, requests[0]), requests.length))} USD</strong>
       </div>
       <p className="fine">
         {now >= q.expires
           ? tr("报价已过期，请重新查价。")
+          : q.unit ? tr("按当前报价和请求上限预估，执行前复核，以账单实际扣费为准。")
           : tr("执行前将复核报价，价格变化立即停止。每条输入只调用一次，空结果也可能计费。")}
       </p>
     </Modal>

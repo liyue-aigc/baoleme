@@ -1,0 +1,247 @@
+[
+  {
+    "provider": "leewou",
+    "endpoint": "/creators/search",
+    "price": {
+      "type": "PER_RESULT",
+      "amount": {
+        "value": 0.007,
+        "currency": "USD"
+      },
+      "notes": [
+        "$0.007 per creator returned; an empty page is free."
+      ]
+    },
+    "tags": [
+      "no-markup"
+    ],
+    "metrics": {
+      "status": "stable"
+    },
+    "input": {
+      "body": {
+        "type": "object",
+        "required": [
+          "platform"
+        ],
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "instagram",
+              "tiktok",
+              "youtube"
+            ]
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "filters": {
+            "type": "object",
+            "properties": {
+              "creator": {
+                "type": "object",
+                "properties": {
+                  "followers": {
+                    "type": "object",
+                    "properties": {
+                      "min": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "max": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    }
+                  }
+                }
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "keywords": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "provider": "everyinfra",
+    "endpoint": "/douyin/creator_search",
+    "price": {
+      "type": "PER_RESULT",
+      "amount": {
+        "value": 0.000556,
+        "currency": "USD"
+      }
+    },
+    "tags": [
+      "no-markup"
+    ],
+    "metrics": {
+      "status": "stable"
+    },
+    "notes": [
+      "Priced per block of 20 rows requested through `limit` (default 20), rounded up; blocks the call does not fill are free."
+    ],
+    "input": {
+      "body": {
+        "type": "object",
+        "required": [
+          "keyword"
+        ],
+        "properties": {
+          "keyword": {
+            "type": "string"
+          },
+          "follower_range": {
+            "type": "string",
+            "enum": [
+              "100k_to_1m",
+              "10k_to_100k",
+              "1k_to_10k",
+              "over_1m",
+              "under_1k"
+            ]
+          },
+          "limit": {
+            "maximum": 20,
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    }
+  },
+  {
+    "provider": "everyinfra",
+    "endpoint": "/xiaohongshu/search_users",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.005556,
+        "currency": "USD"
+      }
+    },
+    "tags": [
+      "no-markup"
+    ],
+    "metrics": {
+      "status": "stable"
+    },
+    "notes": [],
+    "input": {
+      "body": {
+        "type": "object",
+        "required": [
+          "keyword"
+        ],
+        "properties": {
+          "keyword": {
+            "type": "string"
+          },
+          "follower_range": {
+            "type": "string",
+            "enum": [
+              "100_to_1k",
+              "10k_to_100k",
+              "1k_to_10k",
+              "over_100k",
+              "under_100"
+            ]
+          },
+          "page_token": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  {
+    "provider": "everyinfra",
+    "endpoint": "/douyin/user_posts",
+    "price": {
+      "type": "PER_RESULT",
+      "amount": {
+        "value": 0.000556,
+        "currency": "USD"
+      }
+    },
+    "tags": [
+      "no-markup"
+    ],
+    "metrics": {
+      "status": "stable"
+    },
+    "notes": [
+      "Priced per block of 20 rows requested through `limit` (default 20), rounded up; blocks the call does not fill are free."
+    ],
+    "input": {
+      "body": {
+        "type": "object",
+        "required": [
+          "user_id"
+        ],
+        "properties": {
+          "limit": {
+            "maximum": 100,
+            "type": "integer",
+            "minimum": 1
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "page_token": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  {
+    "provider": "everyinfra",
+    "endpoint": "/xiaohongshu/user_posts",
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.005556,
+        "currency": "USD"
+      }
+    },
+    "tags": [
+      "no-markup"
+    ],
+    "metrics": {
+      "status": "healthy"
+    },
+    "notes": [],
+    "input": {
+      "body": {
+        "type": "object",
+        "required": [
+          "user_id"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "string"
+          },
+          "page_token": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+]

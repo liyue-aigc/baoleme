@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { isCreatorSource } from '../lib/creators';
 import assert from 'node:assert/strict';
 import { checkedFree, quoteFromInspect, paidInput, approve, parseSpec, run } from '../lib/monid/client';
 import { cover, normalize } from '../lib/monid/normalizers';
@@ -293,7 +294,7 @@ test('全部免费工具共用日限，按 UTC 午夜重置', () => {
 import verified from '../docs/monid-v2-schemas.json';
 import { labels, isPaid, type Job, type RequestSpec } from '../lib/model';
 test('用 29 个真实 inspect 快照离线核对请求结构、输入和费用上限', async (t) => {
-  const all = (Object.keys(labels) as Job[]).filter((job) => !isPaid(job) || job.startsWith('douyin.') || job.startsWith('xhs.'));
+  const all = (Object.keys(labels) as Job[]).filter((job) => !isCreatorSource(job) && (!isPaid(job) || job.startsWith('douyin.') || job.startsWith('xhs.')));
   assert.equal(all.length, 29);
   // Preserve the status at capture. Exercise refusal on unknown status before simulating recovery.
   const fixtures = verified.map((v) => ({

@@ -1,13 +1,13 @@
 import {
   isPaid, isSocialPaid, labels, platformOf,
-  type Job, type OutlierItem, type RequestSpec, type PaidJob,
+  type Job, type Creator, type OutlierItem, type RequestSpec, type PaidJob,
 } from './model';
 
-export type Unfinished = { request: RequestSpec; row?: OutlierItem };
-export type Alternative = { request: RequestSpec & { job: PaidJob }; row?: OutlierItem };
+export type Unfinished = { request: RequestSpec; row?: OutlierItem; creator?: Creator };
+export type Alternative = { request: RequestSpec & { job: PaidJob }; row?: OutlierItem; creator?: Creator };
 
 // Only translate an unfinished free action. Never attach consent or submit a run here.
-export function alternative({ request, row }: Unfinished): Alternative | undefined {
+export function alternative({ request, row, creator }: Unfinished): Alternative | undefined {
   if (isPaid(request.job) || (row && row.platform !== platformOf(request.job))) return;
   if (request.job === 'x.index')
     return { request: { job: 'x.search', target: request.target, take: 20 } };
@@ -31,5 +31,5 @@ export function alternative({ request, row }: Unfinished): Alternative | undefin
   }
   if (job === 'reddit.paid.post' || job === 'reddit.paid.comments')
     target = (row?.id || target).replace(/^t3_/, '');
-  return { request: { job, target, ...(request.newest ? { newest: true as const } : {}) }, row };
+  return { request: { job, target, ...(request.newest ? { newest: true as const } : {}) }, row, ...(creator ? {creator} : {}) };
 }

@@ -13,7 +13,7 @@ test('Language packs preserve all interpolation slots and user-provided input', 
       assert.deepEqual(value.match(/\{\d+\}/g)?.sort(), key.match(/\{\d+\}/g)?.sort(), key);
     }
   }
-  for (const file of ['components/controls.tsx', 'components/workbench.tsx', 'components/panels.tsx',
+  for (const file of ['components/creators.tsx', 'lib/creators.ts', 'components/controls.tsx', 'components/workbench.tsx', 'components/panels.tsx',
     'components/results.tsx', 'components/translation.tsx', 'lib/model.ts', 'lib/feed.ts', 'lib/metrics.ts',
     'lib/radar.ts', 'lib/browser.ts', 'lib/quota.ts']) {
     const contents = readFileSync(file, 'utf8');

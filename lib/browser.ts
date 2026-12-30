@@ -1,3 +1,4 @@
+import { isCreatorSearch, isCreatorSource } from './creators';
 import { tr } from './i18n';
 import { appPath } from './path';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
@@ -99,6 +100,7 @@ function cacheKey(scope: string, s: RequestSpec) {
     target = target.match(/\/video\/(\d+)/)?.[1] || target;
   if (kind === 'reddit.comments' || kind === 'reddit.post')
     target = target.match(/\/comments\/([a-z0-9]+)/i)?.[1] || target.replace(/^t3_/, '');
+  if (isCreatorSearch(s.job)) return JSON.stringify([scope, kind, target, s.minFans, s.maxFans, s.band, s.take]);
   return JSON.stringify([scope, kind, target, clearDaily ? localDay() : '', ...(s.newest ? ['newest'] : [])]);
 }
 async function getCache(scope: string, s: RequestSpec) {
@@ -115,7 +117,7 @@ export function retryTime(entries: Entry[], job: RequestSpec['job'], now = Date.
     ? Math.max(time, b.retryAt) : time, 0);
 }
 export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-export type Call = { result: Payload; cached: boolean; received?: number; notice?: string };
+export type Call = { result: Payload; cached: boolean; received?: number; notice?: string; cost?: number | null };
 export class Engine {
   constructor(
     public scope: string,
@@ -172,12 +174,13 @@ export class Engine {
         (original.scope !== this.scope ||
           original.job !== s.job ||
           original.target !== s.target ||
+          original.minFans !== s.minFans || original.maxFans !== s.maxFans || original.band !== s.band ||
           original.take !== s.take || original.newest !== s.newest)
       )
         throw new RequestError(tr("原任务不匹配。"), 409);
       if (!original) {
         const data = await this.cached(s);
-        if (data) return { result: clip(data), cached: true, received: data.items?.length };
+        if (data) return { result: clip(data), cached: true, received: data.creators?.length ?? data.items?.length };
       }
       const poll = !!original?.runId;
       if (!poll) {
@@ -265,8 +268,9 @@ export class Engine {
       e.duration = Date.now() - e.at;
       e.state = r.state;
       e.cost = r.cost;
-      const emptySearch = isPaid(s.job) && s.job.endsWith('.search') &&
-        r.state === 'done' && r.payload?.items?.length === 0;
+      const emptySearch = isPaid(s.job) && (s.job.endsWith('.search') || isCreatorSource(s.job) ||
+        s.job.endsWith('.paid.history')) && r.state === 'done' &&
+        (r.payload?.creators?.length ?? r.payload?.items?.length) === 0;
       e.error = r.error || (emptySearch ? '本次搜索返回 0 条，已保留原列表。' : undefined);
       if (isPaid(s.job) && r.retryAfter) e.retryAt = Date.now() + r.retryAfter * 1000;
       e.runId = r.runId ?? e.runId;
@@ -302,7 +306,7 @@ export class Engine {
         data: r.payload,
         expires: Date.now() + (!isPaid(s.job) && (s.job.endsWith('.search') || s.job === 'x.index') ? HOUR : DAY),
       });
-      return { result: clip(r.payload), cached: false, received: r.received };
+      return { result: clip(r.payload), cached: false, received: r.received, cost: r.cost };
     };
     return navigator.locks ? navigator.locks.request(lock, go) : go();
   }

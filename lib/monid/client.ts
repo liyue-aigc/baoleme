@@ -1,3 +1,4 @@
+import { creatorLimit, estimate, isCreatorSearch, isCreatorSource, validFanFilter } from '../creators';
 import { array, normalize, object } from './normalizers';
 import {
   isPaid,
@@ -55,6 +56,12 @@ const paid: Record<PaidJob, [string, string]> = {
   'reddit.paid.user': ['/reddit.profile', 'reddit user profile'],
   'reddit.paid.comments': ['/reddit.post_comments', 'reddit post detail and comments'],
 
+  'tiktok.creators': ['/creators/search', 'search creators by niche follower range on YouTube TikTok leewou'],
+  'youtube.creators': ['/creators/search', 'search creators by niche follower range on YouTube TikTok leewou'],
+  'douyin.creators': ['/douyin/creator_search', 'douyin creator search follower range'],
+  'xhs.creators': ['/xiaohongshu/search_users', 'xiaohongshu search users creators filter by followers'],
+  'douyin.creatorPosts': ['/douyin/user_posts', 'Douyin user posts videos by user secUid'],
+  'xhs.creatorPosts': ['/xiaohongshu/user_posts', 'xiaohongshu user posts notes by user id'],
   'douyin.search': [
     '/douyin/billboard_low_fan_explosion',
     'Douyin low fan explosion billboard small accounts',
@@ -92,9 +99,10 @@ export function identify(job: unknown): Job {
   return job as Job;
 }
 function endpoint(job: Job) {
-  return isPaid(job)
-    ? { provider: job.startsWith('x.') || job === 'douyin.keyword.search' || isSocialPaid(job) ? 'anyapi' : 'everyinfra', endpoint: paid[job][0] }
-    : { provider: 'sft', endpoint: free[job] };
+  if (!isPaid(job)) return { provider: 'sft', endpoint: free[job] };
+  const provider = creatorLimit(job) ? 'leewou' :
+    job.startsWith('x.') || job === 'douyin.keyword.search' || isSocialPaid(job) ? 'anyapi' : 'everyinfra';
+  return { provider, endpoint: paid[job][0] };
 }
 export function parseSpec(data: Dict): RequestSpec {
   const job = identify(data.job);
@@ -139,6 +147,15 @@ export function parseSpec(data: Dict): RequestSpec {
       (/^reddit\.paid\.(post|comments)$/.test(job) && (/^(?:t3_)?[a-zA-Z0-9]+$/.test(target) ||
         /^https:\/\/(?:www\.|old\.)?reddit\.com\/(?:r\/[\w-]+\/)?comments\/[a-zA-Z0-9]+(?:\/[^\s?#]*)?(?:[?#].*)?$/.test(target)));
     if (!valid) throw new Problem('请填写有效的检索词、账号或原帖链接。');
+  }
+  if (!validFanFilter(job, data) || (isCreatorSearch(job) && target.length > 200) ||
+      (job.endsWith('.creatorPosts') && !/^[a-zA-Z0-9_.=-]{1,300}$/.test(target)))
+    throw new Problem('输入不符合当前接口约束，未发起调用。', 409);
+  if (isCreatorSearch(job)) {
+    if (data.newest !== undefined) throw new Problem('输入不符合当前接口约束，未发起调用。', 409);
+    return creatorLimit(job)
+      ? { job, target, minFans: Number(data.minFans), maxFans: Number(data.maxFans), take: Number(data.take) }
+      : { job, target, band: String(data.band) };
   }
   const take = job === 'x.search' ? Number(data.take ?? 20) : undefined;
   if (take !== undefined && (!Number.isInteger(take) || take < 1 || take > 20))
@@ -217,14 +234,20 @@ const freePrice = (e: Dict) =>
   array(e.tags).includes('free') &&
   Object.keys(object(e.price)).every((k) => ['type', 'amount'].includes(k));
 function validateInput(info: Dict, body: Dict) {
-  const schema = object(object(info.input).body),
-    props = object(schema.properties);
   if (!['healthy', 'stable', 'degraded'].includes(String(object(info.metrics).status)))
     throw new Problem('接口可用性未确认，已停止请求。', 409);
+  validateFields(object(object(info.input).body), body);
+}
+function validateFields(schema: Dict, body: Dict) {
+  const props = object(schema.properties);
   if (array(schema.required).some((k) => typeof k !== 'string' || !Object.hasOwn(body, k)))
     throw new Problem('接口必填参数已变化。', 409);
   for (const [k, v] of Object.entries(body)) {
     const f = object(props[k]);
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      if (f.type !== 'object') throw new Problem('接口参数已变化，未执行。', 409);
+      validateFields(f, object(v));
+    }
     if (
       !Object.hasOwn(props, k) ||
       (Array.isArray(f.enum) && !f.enum.includes(v)) ||
@@ -249,6 +272,28 @@ export function quoteFromInspect(job: PaidJob, info: Dict): Quote {
   const p = object(info.price),
     input = object(object(info.input).body);
   const props = object(input.properties);
+  if (isCreatorSource(job)) {
+    const e = endpoint(job);
+    const perCreator = creatorLimit(job), block = job.startsWith('douyin.');
+    const unit = perCreator ? 'creator' as const : block ? 'block20' as const : undefined;
+    const micros = money(p.amount);
+    // These two EveryInfra endpoints meter one block of up to 20. Leewou
+    // meters creators returned. A different billing contract requires review.
+    const notes = array(block ? info.notes : p.notes).join(' ');
+    if (info.provider !== e.provider || info.endpoint !== e.endpoint || !micros ||
+        !Number.isSafeInteger(micros * 10) || array(info.tags).includes('free') ||
+        p.type !== (unit ? 'PER_RESULT' : 'PER_CALL') ||
+        Object.keys(p).some(k => !['type', 'amount', ...(perCreator ? ['notes'] : [])].includes(k)) ||
+        (block && !/per block of 20 rows requested through .limit./i.test(notes)) ||
+        (perCreator && !/per creator returned/i.test(notes)))
+      throw new Problem('未能锁定固定单价，已拒绝执行。', 409);
+    const sample: RequestSpec = perCreator ? {job,target:'test',take:1,minFans:0,maxFans:10000}
+      : isCreatorSearch(job) ? {job,target:'test',band:'1k_to_10k'} : {job,target:'test'};
+    const q: Quote = { job, ...e, route: perCreator ? 'Leewou' : 'EveryInfra', unit,
+      micros, per: 'page', approx: perCreator ? null : 20, expires: Date.now() + 120000 };
+    validateInput(info, paidInput(sample, q));
+    return q;
+  }
   if (endpoint(job).provider === 'everyinfra') {
     const micros = money(p.amount);
     if (
@@ -342,6 +387,8 @@ export function approve(req: RequestSpec, consent: unknown, current: Quote) {
     c.target !== req.target ||
     c.take !== req.take ||
     c.newest !== req.newest ||
+    c.minFans !== req.minFans || c.maxFans !== req.maxFans || c.band !== req.band ||
+    q.unit !== current.unit ||
     q.job !== req.job ||
     q.provider !== current.provider ||
     q.endpoint !== current.endpoint ||
@@ -390,6 +437,21 @@ export function paidInput(req: RequestSpec, q: Quote) {
     case 'reddit.paid.comments':
       return { ...common, ...(t.startsWith('https://') ? { url: t } : { id: t }),
         ...(req.job.endsWith('comments') ? { pages: 1 } : {}) };
+    case 'tiktok.creators':
+    case 'youtube.creators':
+      return {
+        platform: req.job === 'youtube.creators' ? 'youtube' : 'tiktok',
+        filters: { creator: { followers: { min: req.minFans, max: req.maxFans } }, content: { keywords: t } },
+        page_size: req.take,
+      };
+    case 'douyin.creators':
+      return { keyword: t, follower_range: req.band, limit: 20 };
+    case 'xhs.creators':
+      return { keyword: t, follower_range: req.band };
+    case 'douyin.creatorPosts':
+      return { user_id: t, limit: 20, page_token: '' };
+    case 'xhs.creatorPosts':
+      return { user_id: t };
     case 'douyin.keyword.search':
       return { ...common, query: t, pages: 1 };
     case 'douyin.search':
@@ -538,7 +600,7 @@ export async function run(
       body = {
         ...endpoint(job),
         input: { body: paidInput(req, q) },
-        maxCost: q.micros / 1e6,
+        maxCost: estimate(q, req) / 1e6,
         tag: 'baoleme',
       };
     } else {
@@ -598,7 +660,7 @@ export async function run(
       return { ...common, state: 'failed', http: status, error: message, retryAfter, rateLimited: status === 429 };
     }
     const payload = normalize(req, b.output);
-    const received = payload.items?.length;
+    const received = payload.creators?.length ?? payload.items?.length;
     const unmatched = received === 0 && Number(b.resultCount) > 0;
     return {
       ...common, state: 'done', payload, received,

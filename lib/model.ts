@@ -34,6 +34,12 @@ export const labels = {
   get 'reddit.post'() { return tr("帖子详情"); },
   get 'reddit.user'() { return tr("用户资料"); },
   get 'reddit.comments'() { return tr("帖子评论"); },
+  get 'tiktok.creators'() { return tr("按粉丝数找作者"); },
+  get 'youtube.creators'() { return tr("按订阅数找频道"); },
+  get 'douyin.creators'() { return tr("按粉丝数找作者"); },
+  get 'xhs.creators'() { return tr("按粉丝数找作者"); },
+  get 'douyin.creatorPosts'() { return tr("作者近期作品"); },
+  get 'xhs.creatorPosts'() { return tr("作者近期笔记"); },
   get 'tiktok.search'() { return tr("视频搜索"); },
   get 'tiktok.profile'() { return tr("作者主页"); },
   get 'tiktok.history'() { return tr("近期作品"); },
@@ -73,6 +79,8 @@ export const socialOriginal = (job: Job) => job.replace('.paid.', '.') as Job;
 export type PaidJob = Extract<
   Job,
   | SocialPaidJob
+  | 'tiktok.creators'
+  | 'youtube.creators'
   | 'x.search'
   | 'x.tweet'
   | 'x.article'
@@ -85,7 +93,7 @@ export type PaidJob = Extract<
 export type FreeJob = Exclude<Job, PaidJob>;
 export const platformOf = (job: Job) => job.split('.')[0] as Platform;
 export const isPaid = (job: Job): job is PaidJob =>
-  isSocialPaid(job) ||
+  isSocialPaid(job) || job.endsWith('.creators') ||
   job.startsWith('douyin.') ||
   job.startsWith('xhs.') ||
   (job.startsWith('x.') && !['x.index', 'x.publicprofile', 'x.replies'].includes(job));
@@ -125,7 +133,10 @@ export type OutlierItem = {
   fetchedAt: number;
   detail?: boolean;
 };
+export type CreatorPlatform = 'tiktok' | 'youtube' | 'douyin' | 'xhs';
+export type Creator = Profile & { platform: CreatorPlatform; id: string; url: string };
 export type Payload = {
+  creators?: Creator[];
   items?: OutlierItem[];
   comments?: Comment[];
   transcript?: Timeslice[];
@@ -142,9 +153,11 @@ export type Quote = {
   expires: number;
   per: 'page' | 'item';
   approx: number | null;
+  unit?: 'creator' | 'block20';
 };
-export type RequestSpec = { job: Job; target: string; take?: number; newest?: true };
-export type Consent = { quote: Quote; confirmed: true; target: string; take?: number; newest?: true };
+export type FanFilter = { minFans?: number; maxFans?: number; band?: string };
+export type RequestSpec = FanFilter & { job: Job; target: string; take?: number; newest?: true };
+export type Consent = Omit<RequestSpec, 'job'> & { quote: Quote; confirmed: true };
 export type QuotaHeaders = { limit?: number; remaining?: number; reset?: number; retryAfter?: number; siteLimited?: boolean };
 export type RunResult = {
   runId?: string;
@@ -183,6 +196,7 @@ export type Scan = {
   at: number;
   keywords: string[];
   kind: 'free' | Platform;
+  creator?: string;
   updatedAt?: number;
   items: OutlierItem[];
   calls: number;

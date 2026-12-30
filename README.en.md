@@ -52,6 +52,14 @@ Click **Show excluded · No quota used** above the list to see which posts went 
 
 **Looking for smaller creators?** Check the lowest known follower count and how many posts are within your cap. Choose **Show only creators within cap** to include those below the ratio threshold. Changing the ratio filters saved results at no cost. If everyone is above the cap, try a more specific keyword. When available, the X public index can search the last seven days and TikTok can search by newest. These actions use free calls and may still return large accounts.
 
+#### Find creators by follower count before fetching posts
+
+1. Select a platform and choose **Find by followers**. This sends the range to Monid. **Free scan** still searches content by keyword.
+2. For example, on YouTube enter `AI Agent`, set the range to `1000`–`10000` subscribers and request up to `3` creators. Review the live estimate and confirm payment to run the creator search.
+3. Choose a creator to see recent posts. TikTok and YouTube use free calls first. Douyin and RedNote require separate price checks and confirmation. The feed may include posts unrelated to your keyword. **Recent searches** reopens cached creators for 24 hours without paying again.
+
+TikTok and YouTube accept inclusive bounds in steps of 1,000 up to 5,000, then 5,000. Billing is per returned creator. Douyin and RedNote use preset ranges. Searching up to 10K takes two and three calls respectively, or you can select a single band. Douyin filters keyword candidates only. RedNote counts are approximate. The X integration filters retrieved posts locally. Reddit uses community metrics. Neither offers this creator search here.
+
 ### 3. Read the opening and follow-up
 
 The first demo video has 238,080 views and 1,860 followers. Dividing views by followers gives **128.0×**. Open the row. The hook promises a martial arts film from a single painting. Try writing your own opening as an outcome plus a constraint, followed by a visible first step.

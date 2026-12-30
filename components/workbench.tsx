@@ -1,4 +1,6 @@
 'use client';
+import { CreatorFinder } from './creators';
+import { attachCreator, displayCreator } from '@/lib/creators';
 import { ReadingLanguage, TranslationControls } from './translation';
 import { tr, type Locale, activateLocale } from '@/lib/i18n';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -27,6 +29,7 @@ import {
   localDay,
   platformOf,
   stamp,
+  type Creator,
   type Entry,
   type OutlierItem as Item,
   type Scan,
@@ -51,8 +54,8 @@ import {
 } from './panels';
 import { Details, Footer, Results, Incomplete, Empty, FilterSummary } from './results';
 
-type Panel = 'key' | 'usage' | 'archive' | 'add' | 'missing' | 'rules' | 'search' | null;
-type Task = { requests: RequestSpec[]; row?: Item; previous?: Entry };
+type Panel = 'key' | 'usage' | 'archive' | 'add' | 'missing' | 'rules' | 'search' | 'creators' | null;
+type Task = { requests: RequestSpec[]; row?: Item; creator?: Creator; previous?: Entry };
 type Payment = Task & { price: Quote; billable: RequestSpec[] };
 const updated = <T extends { id: string }>(list: T[], item: T) => [
   item,
@@ -528,7 +531,7 @@ export default function Workbench() {
         hint(tr('正在读取{0}…', labels[s.job]));
         const consent =
           price && billable.includes(s)
-            ? { confirmed: true as const, quote: price, target: s.target, take: s.take, newest: s.newest }
+            ? { confirmed: true as const, quote: price, target: s.target, take: s.take, newest: s.newest, minFans: s.minFans, maxFans: s.maxFans, band: s.band }
             : undefined;
         const call = await engine.execute(s, consent, task.previous);
         const { result, cached } = call;
@@ -561,7 +564,14 @@ export default function Workbench() {
                   ? tr("未返回可用内容。")
                   : tr('{0}已更新。', labels[s.job])),
           );
+        } else if (result.creators) {
+          say(call.notice || tr("作者结果已缓存，可在「按粉丝数找作者」中查看。"));
         } else if (result.items) {
+          if (task.creator && !result.items.length) {
+            say(call.notice || tr("未返回可用内容。"));
+            continue;
+          }
+          if (task.creator) record.creator = displayCreator(task.creator);
           const p = platformOf(s.job);
           record.kind = isPaid(s.job) ? p : 'free';
           record.keywords.push(s.target);
@@ -573,7 +583,7 @@ export default function Workbench() {
             }
           }
           const map = new Map(record.items.map((r) => [uid(r), r]));
-          result.items.forEach((r) => map.set(uid(r), { ...r, keyword: s.target }));
+          result.items.forEach((r) => map.set(uid(r), { ...attachCreator(r, task.creator), keyword: s.target }));
           record.items = [...map.values()];
           record.complete = record.keywords.length === task.requests.length;
           const copy = { ...record, keywords: [...record.keywords] };
@@ -586,7 +596,7 @@ export default function Workbench() {
           choosePage(newPage);
           selectSite(p === 'reddit' ? 'all' : p, newPage);
           setDay(record.day);
-          chooseArchive(continuation ? '' : record.id);
+          chooseArchive(continuation && !task.creator ? '' : record.id);
           if (!continuation || query.trim() !== s.target) search('');
           if (!continuation || topic !== s.target) follow('');
           n = record.items.length;
@@ -600,7 +610,7 @@ export default function Workbench() {
     } catch (e) {
       hint((used ? tr('已保留 {0} 条。', n) : '') + notices.join(' ') + errorOf(e));
       if (!price && !task.previous && e instanceof RequestError && e.switchable)
-        offerAlternatives([{ request: task.requests[0], row: item }]);
+        offerAlternatives([{ request: task.requests[0], row: item, creator: task.creator }]);
     } finally {
       ask(null);
       lock.current = false;
@@ -648,11 +658,12 @@ export default function Workbench() {
   }
   const close = () => open(null);
   const resume = (e: Entry) =>
-    void request({ requests: [{ job: e.job, target: e.target, take: e.take, newest: e.newest }], previous: e });
+    void request({ requests: [{ job: e.job, target: e.target, take: e.take, newest: e.newest, minFans: e.minFans, maxFans: e.maxFans, band: e.band }], previous: e });
   function doSort(o: Order) {
     direction(order === o && dir === -1 ? 1 : -1);
     sort(o);
   }
+  const canFind = (page === 'home' || page === 'paid') && site !== 'x' && site !== 'reddit';
   const isDomestic = site === 'douyin' || site === 'xhs';
   const extension = page === 'paid' || (isDomestic && page !== 'stars');
   const nextJob: SearchJob =
@@ -748,6 +759,12 @@ export default function Workbench() {
             </div>
             <LocalSearch value={query} onChange={search}
               onSubmit={extension ? () => { if (loaded && !busy && !usage.siteLimited) action(); } : undefined}>
+              {canFind && (
+                <button type="button" className="creator-entry" disabled={busy || !loaded}
+                  onClick={() => open(scope ? 'creators' : 'key')}>
+                  <Search size={14} />{tr("按粉丝数找作者")}<span>{tr("付费")}</span>
+                </button>
+              )}
               {progress ? (
                 <button
                   className="btn primary"
@@ -810,7 +827,7 @@ export default function Workbench() {
             notes={notes}
             strict={strict}
           />
-          {(topic || mention || archive) && (
+          {(topic || mention || archive || (site === 'x' && page !== 'stars')) && (
             <div className="result-note">
               {topic && (
                 <button className="tag" onClick={() => follow('')}>
@@ -824,6 +841,8 @@ export default function Workbench() {
                   <X size={13} />
                 </button>
               )}
+              {site === 'x' && page !== 'stars' && <span>{tr("X 当前只支持在已返回的帖子中筛选粉丝数。")}</span>}
+              {archive && last?.creator && <span>{tr("来自 {0} 的近期作品，未按关键词逐条筛选。", last.creator)}</span>}
               {mention && <span>{mention}</span>}
               {site === 'douyin' && extension && (
                 <button className="plain" disabled={busy} onClick={() => launch('douyin.keyword.search')}>
@@ -1028,6 +1047,14 @@ export default function Workbench() {
           </div>
         </Modal>
       )}
+      {panel === 'creators' && (
+        <CreatorFinder
+          engine={engine} entries={entries} cap={cap} limited={!usage.remaining}
+          initial={site === 'tiktok' || site === 'youtube' || site === 'douyin' || site === 'xhs' ? site : undefined}
+          topic={query.trim() || topic} close={close}
+          works={(creator, spec) => void request({ requests: [spec], creator })}
+        />
+      )}
       {panel === 'search' && (
         <SearchPanel
           retryAt={(job) => retryTime(entries, job, now)}
@@ -1061,10 +1088,10 @@ export default function Workbench() {
           options={choices}
           reason={usage.reason}
           close={() => setChoices([])}
-          offer={({ request: spec, row: item }) => {
+          offer={({ request: spec, row: item, creator }) => {
             setChoices([]);
             if (item && !row) showRow(item);
-            void request({ requests: [spec], row: item });
+            void request({ requests: [spec], row: item, creator });
           }}
         />
       )}

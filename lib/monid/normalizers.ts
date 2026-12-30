@@ -1,4 +1,6 @@
+import { isCreatorSearch } from '../creators';
 import {
+  type Creator, type CreatorPlatform,
   isPaid,
   isSocialPaid,
   socialOriginal,
@@ -117,8 +119,8 @@ function socialCn(job: Job, raw: unknown, target: string): OutlierItem | null {
     duration: num(r.duration_seconds) ?? num(r.duration_sec),
     thumbnail: cover(r.cover_image_url ?? r.image_url ?? r.cover_url),
     fetchedAt: Date.now(),
-    detail: !job.endsWith('.search'),
-    preview: job === 'xhs.search',
+    detail: !job.endsWith('.search') && !job.endsWith('.creatorPosts'),
+    preview: job === 'xhs.search' || job === 'xhs.creatorPosts',
   };
 }
 
@@ -256,6 +258,21 @@ export function normalize(req: RequestSpec, output: unknown): Payload {
     cn = job.startsWith('douyin.') || job.startsWith('xhs.'),
     infra = data.results ?? object(data.data).results ?? data.data ?? output,
     o = cn ? object(Array.isArray(infra) ? infra[0] : infra) : isPaid(job) ? object(data.data) : data;
+  if (isCreatorSearch(job)) {
+    const platform = platformOf(job) as CreatorPlatform;
+    const rows = cn ? infra : data.creators ?? object(data.data).creators;
+    const creators = array(rows).flatMap((value): Creator[] => {
+      const c = object(value);
+      const id = idOf(cn ? c.user_id : c.id);
+      const handle = str(cn ? (platform === 'douyin' ? c.douyin_id : c.red_id) : c.username);
+      const name = str(cn ? c.nickname : c.full_name);
+      if (!id && !handle && !name) return [];
+      const fans = num(cn ? c.follower_count : c.followers);
+      return [{ platform, id, handle, name, url: link(platform, c.url),
+        followers: fans != null && fans >= 0 ? fans : null }];
+    });
+    return { creators };
+  }
   if (job.endsWith('.profile') || job === 'x.publicprofile' || job === 'reddit.user')
     return {
       profile: {
