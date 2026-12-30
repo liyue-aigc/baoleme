@@ -235,6 +235,22 @@ function paidSocial(req: RequestSpec, raw: unknown): Payload {
 
 export function normalize(req: RequestSpec, output: unknown): Payload {
   if (isSocialPaid(req.job)) return paidSocial(req, output);
+  if (req.job === 'douyin.keyword.search') {
+    const videos = array(object(object(output).data).videos);
+    return { items: videos.flatMap((v) => {
+      const a = object(v);
+      const id = idOf(a.id);
+      const row = socialCn(req.job, {
+        id, url: link('douyin', a.url) || (/^[0-9]+$/.test(id) ? 'https://www.douyin.com/video/' + id : ''),
+        media_type: 'video', text: a.caption, author_id: a.authorUserId,
+        author_name: a.authorNickname, author_douyin_id: a.authorUniqueId,
+        like_count: a.likes, comment_count: a.comments, play_count: a.views,
+        share_count: a.shares, collect_count: a.saves, posted_at: num(a.createdUtc),
+        cover_url: a.image, duration_seconds: num(a.durationMs) === null ? null : Number(a.durationMs) / 1000,
+      }, req.target);
+      return row ? [row] : [];
+    }) };
+  }
   const { job, target } = req;
   const data = object(output),
     cn = job.startsWith('douyin.') || job.startsWith('xhs.'),

@@ -205,10 +205,12 @@ export function Sidebar({
   );
 }
 export function LocalSearch({
+  onSubmit,
   value,
   onChange,
   children,
 }: {
+  onSubmit?: () => void;
   value: string;
   onChange: (v: string) => void;
   children: ReactNode;
@@ -239,12 +241,16 @@ export function LocalSearch({
           aria-label={tr("在当前列表中搜索标题或作者")}
           id="search"
           autoComplete="off"
-          placeholder={tr("搜索标题或作者")}
+          placeholder={onSubmit ? tr("输入关键词，回车查价") : tr("搜索标题或作者")}
           maxLength={100}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') onChange('');
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229 && onSubmit) {
+              e.preventDefault();
+              onSubmit();
+            }
           }}
         />
         {value ? (

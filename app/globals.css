@@ -2540,9 +2540,13 @@ html:not(:lang(zh)) .top h1 { line-height: 1.25; }
   font-variant-numeric: tabular-nums;
 }
 .filter-report {
+  flex: 1 1 480px;
   min-width: 0;
   gap: 4px 10px;
 }
+.filter-insight { flex-basis: 100%; }
+.filter-insight b { color: var(--ink); font-weight: 600; }
+.filter-actions { display: flex; flex-wrap: wrap; gap: 2px 16px; }
 .filter-report svg {
   flex-shrink: 0;
   color: #8d6949;

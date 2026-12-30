@@ -292,9 +292,9 @@ test('全部免费工具共用日限，按 UTC 午夜重置', () => {
 
 import verified from '../docs/monid-v2-schemas.json';
 import { labels, isPaid, type Job, type RequestSpec } from '../lib/model';
-test('用 28 个真实 inspect 快照离线核对请求结构、输入和费用上限', async (t) => {
+test('用 29 个真实 inspect 快照离线核对请求结构、输入和费用上限', async (t) => {
   const all = (Object.keys(labels) as Job[]).filter((job) => !isPaid(job) || job.startsWith('douyin.') || job.startsWith('xhs.'));
-  assert.equal(all.length, 28);
+  assert.equal(all.length, 29);
   // Preserve the status at capture. Exercise refusal on unknown status before simulating recovery.
   const fixtures = verified.map((v) => ({
     ...v,
@@ -330,6 +330,7 @@ test('用 28 个真实 inspect 快照离线核对请求结构、输入和费用�
             'xhs.note': '/xiaohongshu/note',
             'xhs.comments': '/xiaohongshu/comments',
             'xhs.transcript': '/xiaohongshu/transcript',
+            'douyin.keyword.search': '/douyin.search_videos',
             'douyin.search': '/douyin/billboard_low_fan_explosion',
             'douyin.transcript': '/douyin/transcript',
             'douyin.video': '/douyin/video',
@@ -364,4 +365,53 @@ test('用 28 个真实 inspect 快照离线核对请求结构、输入和费用�
     assert.equal(result.cost, quote?.micros || 0);
   }
   assert.equal(bodies.length, all.length);
+});
+
+test('调低倍数不会放宽粉丝上限，低粉视图保留倍数不足的内容并排除未知粉丝', () => {
+  const big = [sample(60000, 6000000, 'a'), sample(144000, 100000, 'b')];
+  const largeOnly = filterFeed(big, { ...settings, multiple: 1 });
+  assert.equal(largeOnly.list.length, 0);
+  assert.equal(largeOnly.withinCap.length, 0);
+  assert.equal(largeOnly.minimum, 60000);
+  const mixed = [...big, sample(null, 50000, 'unknown'), sample(8000, 16000, 'small')];
+  const strict = filterFeed(mixed, settings);
+  assert.deepEqual(strict.withinCap.map(r => r.id), ['small']);
+  assert.equal(strict.minimum, 8000);
+  assert.equal(strict.incomplete.length, 1);
+  assert.deepEqual(filterFeed(mixed, { ...settings, multiple: 2 }).list.map(r => r.id), ['small', 'unknown']);
+});
+
+test('抖音关键词视频保留 N/A，独立锁价，低粉榜授权不能复用', () => {
+  const req = parseSpec({job: 'douyin.keyword.search', target: 'test'});
+  const meta = verified.find(v => v.endpoint === '/douyin.search_videos')!;
+  const q = quoteFromInspect('douyin.keyword.search', meta);
+  assert.deepEqual(paidInput(req, q), { query: 'test', pages: 1, route: q.route, max_cost_usd: q.micros/1e6 });
+  assert.throws(() => approve(req, {confirmed: true, quote: {...q, job:'douyin.search'}, target:'test'}, q));
+  const data = normalize(req, {data: {videos: [{id:'123456', caption:'abc', authorNickname:'creator',
+    authorUserId:'101', authorUniqueId:'handle', comments:8, views:50000, likes:33, createdUtc:1800000000, durationMs:8000}]}});
+  const video = data.items![0];
+  assert.equal(video.url, 'https://www.douyin.com/video/123456');
+  assert.equal(video.views, 50000);
+  assert.equal(video.duration, 8);
+  assert.equal(video.followers, null);
+  assert.equal(video.text, 'abc');
+  assert.equal(video.name, 'creator');
+  assert.equal(filterFeed([video], settings).incomplete.length, 1);
+});
+
+test('抖音容量不足按供应商 retry_after 提示，费用只采信 Monid 账单', async t => {
+  const endpoint = '/douyin/billboard_low_fan_explosion';
+  const meta = verified.find(v => v.endpoint === endpoint)!;
+  const req = {job:'douyin.search' as const, target:'q'};
+  const q = quoteFromInspect(req.job, meta);
+  const failed = { provider: 'everyinfra', endpoint, outcome: 'FAILED', status: 'COMPLETED',
+    runId:'test-run-douyin', cost:{currency:'USD', value:0}, resultCount:0,
+    providerResponse: {httpStatus:503, error:{error:{reason:'capacity_exhausted', retry_after:3600}}} };
+  t.mock.method(globalThis, 'fetch', async (url: string) => Response.json(url.endsWith('/inspect') ? meta : failed));
+  const res = await run(req, 'testing', 'blm-'+crypto.randomUUID(), {confirmed:true,quote:q,target:req.target});
+  assert.equal(res.state,'failed');
+  assert.equal(res.retryAfter,3600);
+  assert.equal(res.cost,0);
+  assert.match(res.error!, /容量不足/);
+  assert.equal(res.rateLimited,false);
 });

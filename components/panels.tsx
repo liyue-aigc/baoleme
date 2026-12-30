@@ -328,7 +328,7 @@ export function Usage({
             {e.received != null ? ' · ' + tr('{0} 条', e.received) : ''}
           </small>
           {e.runId && <p>Run ID · {e.runId}</p>}
-          {e.error && <p>{tr(e.error)}</p>}
+          {e.error && <p>{tr(e.error)} {e.retryAt && e.retryAt > Date.now() ? tr("请在 {0} 后重试此接口。", stamp(e.retryAt)) : ''}</p>}
           {['pending', 'uncertain'].includes(e.state) && (
             <button disabled={busy} className="plain" onClick={() => resume(e)}>
               <RefreshCw size={14} />
@@ -384,17 +384,19 @@ export function Archive({
 }
 
 export type SearchJob =
-  'x.search' | 'x.tweet' | 'x.article' | 'douyin.search' | 'douyin.video' | 'xhs.search' | 'xhs.note';
+  'x.search' | 'x.tweet' | 'x.article' | 'douyin.search' | 'douyin.keyword.search' | 'douyin.video' | 'xhs.search' | 'xhs.note';
 const searchLabels: Record<SearchJob, string> = {
   get 'x.search'() { return tr("X · 扩展关键词检索"); },
   get 'x.tweet'() { return tr("X · 单条帖子"); },
   get 'x.article'() { return tr("X · 长文"); },
   get 'douyin.search'() { return tr("抖音 · 低粉爆款榜"); },
+  get 'douyin.keyword.search'() { return tr("抖音 · 视频关键词搜索"); },
   get 'douyin.video'() { return tr("抖音 · 单条视频"); },
   get 'xhs.search'() { return tr("小红书 · 笔记搜索"); },
   get 'xhs.note'() { return tr("小红书 · 单篇笔记"); },
 };
 export function SearchPanel({
+  retryAt,
   init,
   topic,
   close,
@@ -403,6 +405,7 @@ export function SearchPanel({
   limited,
   free,
 }: {
+  retryAt: (job: SearchJob) => number;
   init: SearchJob;
   topic: string;
   close: () => void;
@@ -418,6 +421,7 @@ export function SearchPanel({
     [retry, again] = useState(0);
   const [take, limit] = useState(20);
   const multi = job.endsWith('.search');
+  const pause = retryAt(job);
   useEffect(() => {
     let stale = false;
     show(null);
@@ -482,7 +486,7 @@ export function SearchPanel({
             const j = e.target.value as SearchJob;
             pick(j);
             show(null);
-            set(j.endsWith('.search') ? topic : '');
+            if (!multi || !j.endsWith('.search')) set(j.endsWith('.search') ? topic : '');
           }}
         >
           {(Object.keys(searchLabels) as SearchJob[]).map((j) => (
@@ -525,6 +529,8 @@ export function SearchPanel({
       <p className="fine">
         {job === 'douyin.search'
           ? tr("查近 24 小时低粉榜，每个词只取第一页，最多 50 条。")
+          : job === 'douyin.keyword.search'
+            ? tr("搜全站相关视频，每词 1 页。不限粉丝数，此接口未提供粉丝数，倍数显示 N/A。")
           : job === 'xhs.search'
             ? tr("每个词只取第 1 页，最多 20 条。搜索只提供笔记摘要和互动数据，未提供浏览量。")
             : job === 'x.article'
@@ -533,6 +539,7 @@ export function SearchPanel({
                 ? tr("每个词只取 1 页，不自动翻页。")
                 : tr("仅查询一条公开内容。")}
       </p>
+      {pause > 0 && <p className="fine" role="status">{tr("请在 {0} 后重试此接口。", stamp(pause))}</p>}
       <div className="charge">
         {issue ? (
           <div>
@@ -647,7 +654,7 @@ export function Confirm({
       </strong>
       {requests.map((r) => (
         <p className="target" key={r.target}>
-          {r.target}
+          {r.target}{r.newest && tr(' · 最新发布')}
         </p>
       ))}
       <div className="billing">

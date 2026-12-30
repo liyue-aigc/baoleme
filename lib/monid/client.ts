@@ -59,6 +59,7 @@ const paid: Record<PaidJob, [string, string]> = {
     '/douyin/billboard_low_fan_explosion',
     'Douyin low fan explosion billboard small accounts',
   ],
+  'douyin.keyword.search': ['/douyin.search_videos', 'Douyin search videos by keyword'],
   'douyin.video': ['/douyin/video', 'douyin video by url'],
   'douyin.transcript': ['/douyin/transcript', 'douyin transcript'],
   'xhs.search': ['/xiaohongshu/search', 'xiaohongshu search notes by keyword'],
@@ -92,7 +93,7 @@ export function identify(job: unknown): Job {
 }
 function endpoint(job: Job) {
   return isPaid(job)
-    ? { provider: job.startsWith('x.') || isSocialPaid(job) ? 'anyapi' : 'everyinfra', endpoint: paid[job][0] }
+    ? { provider: job.startsWith('x.') || job === 'douyin.keyword.search' || isSocialPaid(job) ? 'anyapi' : 'everyinfra', endpoint: paid[job][0] }
     : { provider: 'sft', endpoint: free[job] };
 }
 export function parseSpec(data: Dict): RequestSpec {
@@ -142,7 +143,9 @@ export function parseSpec(data: Dict): RequestSpec {
   const take = job === 'x.search' ? Number(data.take ?? 20) : undefined;
   if (take !== undefined && (!Number.isInteger(take) || take < 1 || take > 20))
     throw new Problem('单页展示上限为 1 到 20 条。');
-  return { job, target, take };
+  if (data.newest !== undefined && (data.newest !== true || !['tiktok.search', 'tiktok.paid.search'].includes(job)))
+    throw new Problem('输入不符合当前接口约束，未发起调用。', 409);
+  return { job, target, take, ...(data.newest === true ? { newest: true as const } : {}) };
 }
 export function freeInput(req: RequestSpec) {
   const t = req.target;
@@ -165,7 +168,7 @@ export function freeInput(req: RequestSpec) {
     case 'tiktok.profile':
       return { handle: t };
     case 'tiktok.search':
-      return { query: t, postedWithin: 'this-week', sortBy: 'most-liked', limit: 20 };
+      return { query: t, postedWithin: 'this-week', sortBy: req.newest ? 'date-posted' : 'most-liked', limit: 20 };
     case 'tiktok.history':
       return { handle: t, limit: 10 };
     case 'youtube.search':
@@ -246,7 +249,7 @@ export function quoteFromInspect(job: PaidJob, info: Dict): Quote {
   const p = object(info.price),
     input = object(object(info.input).body);
   const props = object(input.properties);
-  if (!job.startsWith('x.') && !isSocialPaid(job)) {
+  if (endpoint(job).provider === 'everyinfra') {
     const micros = money(p.amount);
     if (
       info.provider !== 'everyinfra' ||
@@ -287,6 +290,7 @@ export function quoteFromInspect(job: PaidJob, info: Dict): Quote {
     info.provider !== 'anyapi' ||
     info.endpoint !== paid[job][0] ||
     object(info.metrics).status === 'outage' ||
+    (job === 'douyin.keyword.search' && (!['healthy', 'stable', 'degraded'].includes(String(object(info.metrics).status)) || !props.query)) ||
     p.type !== 'PER_UNIT_MATRIX' ||
     Object.keys(p).some((k) => !['type', 'amount', 'selectors', 'variants'].includes(k)) ||
     array(p.selectors).length !== 1 ||
@@ -296,7 +300,7 @@ export function quoteFromInspect(job: PaidJob, info: Dict): Quote {
     !props.route ||
     array(info.tags).includes('free')
   )
-    throw new Problem(isSocialPaid(job) ? '未能锁定固定单价，已拒绝执行。' : '当前没有可锁定单次费用的 X 线路，已停止执行。', 409);
+    throw new Problem(!job.startsWith('x.') ? '未能锁定固定单价，已拒绝执行。' : '当前没有可锁定单次费用的 X 线路，已停止执行。', 409);
   const routes = array(object(props.route).enum);
   const variants = array(p.variants)
     .flatMap((v) => {
@@ -326,7 +330,7 @@ export function quoteFromInspect(job: PaidJob, info: Dict): Quote {
     ...endpoint(job),
     ...best,
     per: pages ? 'page' : 'item',
-    approx: pages && !isSocialPaid(job) ? (job === 'x.comments' ? 36 : 20) : null,
+    approx: pages && job.startsWith('x.') ? (job === 'x.comments' ? 36 : 20) : null,
     expires: Date.now() + 120_000,
   };
 }
@@ -337,6 +341,7 @@ export function approve(req: RequestSpec, consent: unknown, current: Quote) {
     c.confirmed !== true ||
     c.target !== req.target ||
     c.take !== req.take ||
+    c.newest !== req.newest ||
     q.job !== req.job ||
     q.provider !== current.provider ||
     q.endpoint !== current.endpoint ||
@@ -357,7 +362,7 @@ export function paidInput(req: RequestSpec, q: Quote) {
     case 'youtube.paid.search':
       return { ...common, query: t, pages: 1 };
     case 'tiktok.paid.search':
-      return { ...common, query: t, pages: 1, sortBy: 'most-liked', datePosted: 7 };
+      return { ...common, query: t, pages: 1, sortBy: req.newest ? 'date-posted' : 'most-liked', datePosted: 7 };
     case 'reddit.paid.search':
       return { ...common, query: t, pages: 1, sort: 'new', timeframe: 'week' };
     case 'youtube.paid.profile':
@@ -385,6 +390,8 @@ export function paidInput(req: RequestSpec, q: Quote) {
     case 'reddit.paid.comments':
       return { ...common, ...(t.startsWith('https://') ? { url: t } : { id: t }),
         ...(req.job.endsWith('comments') ? { pages: 1 } : {}) };
+    case 'douyin.keyword.search':
+      return { ...common, query: t, pages: 1 };
     case 'douyin.search':
       return { keyword: t, time_window: '1d' };
     case 'xhs.search':
@@ -565,8 +572,17 @@ export async function run(
       status >= 400 ||
       object(b.providerResponse).error
     ) {
+      // Monid may complete an envelope with a failed provider request. Keep the
+      // provider's retry delay separate from account-wide free quota limits.
+      const outer = object(object(b.providerResponse).error);
+      const failure = object(outer.error ?? outer);
+      const pause = Number(failure.retry_after ?? quota.retryAfter);
+      const retryAfter = isPaid(job) && [429, 503].includes(status) && Number.isFinite(pause) && pause > 0
+        ? Math.min(86400, Math.ceil(pause)) : undefined;
       const message =
-        status === 404
+        status === 503 && failure.reason === 'capacity_exhausted'
+          ? '供应商容量不足，未取得搜索结果。'
+          : status === 404
           ? job.endsWith('.transcript')
             ? '这条视频没有可用的公开字幕。'
             : job.endsWith('.comments')
@@ -579,11 +595,15 @@ export async function run(
               : status >= 400
                 ? errorText(status, b)
                 : '任务未成功（' + String(b.status) + '）。';
-      return { ...common, state: 'failed', http: status, error: message, rateLimited: status === 429 };
+      return { ...common, state: 'failed', http: status, error: message, retryAfter, rateLimited: status === 429 };
     }
     const payload = normalize(req, b.output);
     const received = payload.items?.length;
-    return { ...common, state: 'done', payload, received };
+    const unmatched = received === 0 && Number(b.resultCount) > 0;
+    return {
+      ...common, state: 'done', payload, received,
+      ...(unmatched ? { error: '接口有返回，但无法解析内容。请在账单核对原请求。' } : {}),
+    };
   } catch (err) {
     if (err instanceof Problem && err.http < 500) throw err;
     return {

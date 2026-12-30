@@ -170,8 +170,11 @@ export function filterFeed(rows: Item[], s: Selection) {
     list.sort(compare);
     excluded.sort(compare);
   }
+  const withinCap = strict ? pool.filter((r) => r.followers != null && r.followers <= s.cap).sort(compare) : [];
+  const minimum = pool.reduce<number | null>((n, r) => r.followers == null ? n
+    : Math.min(n ?? Infinity, r.followers), null);
   const incomplete = strict ? list.filter((r) => missing(r).length > 0) : [];
-  return { pool, incomplete, list, excluded, counts, strict, rd, notes };
+  return { pool, incomplete, list, excluded, counts, strict, rd, notes, withinCap, minimum };
 }
 // These are the supplied prototype records. They never share storage, timestamps or requests with live data.
 type Example = {

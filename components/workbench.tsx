@@ -9,6 +9,7 @@ import {
   errorOf,
   keySlot,
   restoreSession,
+  retryTime,
   session,
   snapshot,
   saveScan,
@@ -304,16 +305,20 @@ export default function Workbench() {
     [stars, chosen, page, demo, preview],
   );
   const [reviewExcluded, setReviewExcluded] = useState(false);
-  const { pool, incomplete, list, excluded, counts, strict, notes, rd } = useMemo(
+  const [onlySmall, setOnlySmall] = useState(false);
+  const { pool, incomplete, list, excluded, counts, strict, notes, rd, withinCap, minimum } = useMemo(
     () => filterFeed(rows, { page, site, topic, query, cap, multiple, order, dir }),
     [rows, page, site, topic, query, cap, multiple, order, dir],
   );
   const hasExcluded = excluded.length > 0;
   // Never show an empty table for a successful scan just because every row failed the filters.
   const reviewing = hasExcluded && (reviewExcluded || list.length === 0);
-  const displayed = reviewing ? excluded : list;
+  const showBreakdown = hasExcluded || (strict && counts.known > 0 && counts.known < pool.length);
+  const small = onlySmall && withinCap.length > 0 && showBreakdown;
+  const displayed = small ? withinCap : reviewing ? excluded : list;
   useLayoutEffect(() => {
     setReviewExcluded(false);
+    setOnlySmall(false);
   }, [scope, site, page, day, archive, query, topic, cap, multiple, hasExcluded]);
   const last = chosen.find((s) => s.kind === 'free' && page === 'home' && site === 'all') || chosen[0];
   const at = last
@@ -378,7 +383,7 @@ export default function Workbench() {
   }
   const social = page === 'reddit' ? 'reddit' : page === 'home' &&
     (site === 'youtube' || site === 'tiktok' || site === 'all') ? site : undefined;
-  async function startFree(index = false, one?: string, automatic = false) {
+  async function startFree(index = false, one?: string, automatic = false, newest = false) {
     if (!scope) {
       open('key');
       return;
@@ -403,6 +408,7 @@ export default function Workbench() {
     say('');
     if (!automatic) {
       setReviewExcluded(false);
+      setOnlySmall(false);
       open(null);
       if (index) {
         choosePage('home');
@@ -429,6 +435,7 @@ export default function Workbench() {
         engine,
         keywords,
         includeIndex: index,
+        newest,
         platform: social,
         cap,
         min: multiple,
@@ -445,6 +452,7 @@ export default function Workbench() {
         if (!automatic && !interrupt.current) {
           chooseArchive('');
           setDay('');
+          if (one) search(one);
         }
       }
       if (!automatic || !r.scan.complete) say(r.message);
@@ -500,6 +508,7 @@ export default function Workbench() {
     pending(true);
     const item = task.row;
     const hint = item ? tell : say;
+    const notices: string[] = [];
     let n = 0,
       used = 0;
     try {
@@ -519,7 +528,7 @@ export default function Workbench() {
         hint(tr('正在读取{0}…', labels[s.job]));
         const consent =
           price && billable.includes(s)
-            ? { confirmed: true as const, quote: price, target: s.target, take: s.take }
+            ? { confirmed: true as const, quote: price, target: s.target, take: s.take, newest: s.newest }
             : undefined;
         const call = await engine.execute(s, consent, task.previous);
         const { result, cached } = call;
@@ -556,6 +565,13 @@ export default function Workbench() {
           const p = platformOf(s.job);
           record.kind = isPaid(s.job) ? p : 'free';
           record.keywords.push(s.target);
+          if (call.notice) {
+            notices.push((task.requests.length > 1 ? '「' + s.target + '」' : '') + call.notice);
+            if (!record.items.length) {
+              say(notices.join(' '));
+              continue;
+            }
+          }
           const map = new Map(record.items.map((r) => [uid(r), r]));
           result.items.forEach((r) => map.set(uid(r), { ...r, keyword: s.target }));
           record.items = [...map.values()];
@@ -564,6 +580,7 @@ export default function Workbench() {
           await saveScan(copy);
           updateScan(copy);
           setReviewExcluded(false);
+          setOnlySmall(false);
           const continuation = isSocialPaid(s.job);
           const newPage = p === 'reddit' ? 'reddit' : continuation || record.kind === 'free' ? 'home' : 'paid';
           choosePage(newPage);
@@ -576,12 +593,12 @@ export default function Workbench() {
           used = record.calls;
           say(
             tr('返回 {0} 条内容，执行 {1} 次，复用 {2} 次。', n, used, record.reused) +
-              (p === 'xhs' ? tr("浏览量未公开，按互动数据查看。") : ''),
+              (p === 'xhs' ? tr("浏览量未公开，按互动数据查看。") : '') + notices.join(' '),
           );
         } else say(tr("已核对原任务，结果已缓存。可回到对应内容查看。"));
       }
     } catch (e) {
-      hint((used ? tr('已保留 {0} 条。', n) : '') + errorOf(e));
+      hint((used ? tr('已保留 {0} 条。', n) : '') + notices.join(' ') + errorOf(e));
       if (!price && !task.previous && e instanceof RequestError && e.switchable)
         offerAlternatives([{ request: task.requests[0], row: item }]);
     } finally {
@@ -609,7 +626,12 @@ export default function Workbench() {
     let cached = false;
     try {
       const billable: RequestSpec[] = [];
-      for (const t of task.requests) if (task.previous || !(await engine.cached(t))) billable.push(t);
+      for (const t of task.requests) {
+        if (!task.previous && await engine.cached(t)) continue;
+        const retry = retryTime(entries, t.job);
+        if (retry) throw new RequestError(tr("请在 {0} 后重试此接口。", stamp(retry)), 503);
+        billable.push(t);
+      }
       cached = billable.length === 0;
       if (!cached) {
         const price = q && q.job === s.job && q.expires > Date.now() + 4000 ? q : await engine.offer(s.job);
@@ -626,28 +648,33 @@ export default function Workbench() {
   }
   const close = () => open(null);
   const resume = (e: Entry) =>
-    void request({ requests: [{ job: e.job, target: e.target, take: e.take }], previous: e });
+    void request({ requests: [{ job: e.job, target: e.target, take: e.take, newest: e.newest }], previous: e });
   function doSort(o: Order) {
     direction(order === o && dir === -1 ? 1 : -1);
     sort(o);
   }
   const isDomestic = site === 'douyin' || site === 'xhs';
-  const extension = page === 'paid' || isDomestic;
+  const extension = page === 'paid' || (isDomestic && page !== 'stars');
   const nextJob: SearchJob =
     site === 'douyin' ? 'douyin.search' : site === 'xhs' ? 'xhs.search' : 'x.search';
   const action = () => (extension ? launch(nextJob) : void startFree(site === 'x'));
   const hint = page === 'stars' ? tr(" 条收藏") : rd ? tr(" 条社区热帖") : notes ? tr(" 篇笔记") : tr(" 条低粉爆款");
   const heading = page === 'home' ? (historical ? tr("历史爆款") : tr("今日爆款")) : pageNames[page];
-  const relaxTo = hasExcluded && !list.length ? relax(pool, cap, multiple) : null;
+  const retryTerm = query.trim() || topic || (last?.keywords.length === 1 ? last.keywords[0] : '');
+  const recentIndex = retryTerm && !/\b(?:before|after):/i.test(retryTerm)
+    ? retryTerm + ' after:' + new Date(now - 7 * 24 * HOUR).toISOString().slice(0, 10) : '';
+  const relaxTo = hasExcluded && list.length === incomplete.length ? relax(pool, cap, multiple) : null;
   const delay = Math.max(0, Math.ceil((usage.until - now) / 1000));
   const mention = notes
     ? tr("笔记按点赞、收藏、评论查看。接口未提供浏览量，不计算爆款倍数。")
     : site === 'douyin'
-      ? tr("抖音取近 24 小时低粉榜，搜索与字幕均需单独确认费用。")
+      ? tr("抖音低粉榜只查近 24 小时。也可单独按关键词搜视频，两种搜索均需确认付费。")
       : site === 'x' && page !== 'paid'
         ? tr("公开索引仅在核实零报价后执行。覆盖有限，扩展搜索和长文需单独付费。")
         : '';
+  const searchEmpty = extension && !!(query.trim() || topic);
   const emptyTitle =
+    searchEmpty ? tr("当前本地列表没有匹配内容") :
     page === 'stars' && !stars.length
       ? tr("还没有收藏选题")
       : query || topic
@@ -719,7 +746,8 @@ export default function Workbench() {
                 </span>
               </div>
             </div>
-            <LocalSearch value={query} onChange={search}>
+            <LocalSearch value={query} onChange={search}
+              onSubmit={extension ? () => { if (loaded && !busy && !usage.siteLimited) action(); } : undefined}>
               {progress ? (
                 <button
                   className="btn primary"
@@ -759,7 +787,14 @@ export default function Workbench() {
           <Toolbar
             page={page}
             site={site}
-            choose={selectSite}
+            choose={(p) => {
+              // A snapshot for a different platform must not hide this tab's history.
+              if (p !== site && archive) {
+                chooseArchive('');
+                setDay('');
+              }
+              selectSite(p);
+            }}
             cap={cap}
             multiple={multiple}
             change={setFilter}
@@ -790,6 +825,11 @@ export default function Workbench() {
                 </button>
               )}
               {mention && <span>{mention}</span>}
+              {site === 'douyin' && extension && (
+                <button className="plain" disabled={busy} onClick={() => launch('douyin.keyword.search')}>
+                  {tr("搜抖音视频 · 按次付费")}
+                </button>
+              )}
               {site === 'x' && page !== 'paid' && (
                 <button className="plain" onClick={() => launch('x.article')}>
                   {tr("付费扩展")}
@@ -823,19 +863,34 @@ export default function Workbench() {
               </button>
             </div>
           )}
-          {loaded && hasExcluded && (
+          {loaded && showBreakdown && (
             <FilterSummary
               total={pool.length}
               count={excluded.length}
               counts={counts}
+              cap={cap}
+              within={withinCap.length}
+              minimum={minimum}
+              small={small}
+              toggleSmall={() => setOnlySmall(!small)}
               reviewing={reviewing}
               toggle={() => setReviewExcluded(!reviewing)}
               relaxTo={relaxTo}
               loosen={(n) => setFilter({ multiple: n })}
             />
           )}
+          {scope && page === 'home' && hasExcluded && list.length === incomplete.length &&
+            ((site === 'x' && recentIndex) || (site === 'tiktok' && retryTerm)) && usage.remaining > 0 && (
+              <div className="result-note">
+                <button type="button" className="plain" disabled={busy}
+                  onClick={() => site === 'x' ? startFree(true, recentIndex) : startFree(false, retryTerm, false, true)}>
+                  {site === 'x' ? tr("搜 X 近 7 天") : tr("按最新发布搜 TikTok")}
+                </button>
+                <span>{tr("仅搜「{0}」并补查作者，使用免费额度。", retryTerm)}</span>
+              </div>
+            )}
           {!!displayed.length && <TranslationControls />}
-          <section id="results" aria-label={reviewing ? tr("未达标内容") : tr("内容列表")}>
+          <section id="results" aria-label={small ? tr("粉丝上限内的内容") : reviewing ? tr("未达标内容") : tr("内容列表")}>
             {!loaded ? (
               <div className="empty">
                 <Spinner /> {tr("正在读取本地内容")}
@@ -843,7 +898,7 @@ export default function Workbench() {
             ) : displayed.length ? (
               <Results
                 list={displayed}
-                limits={reviewing ? filters : undefined}
+                limits={reviewing || small ? filters : undefined}
                 a={a}
                 rd={rd}
                 notes={notes}
@@ -856,6 +911,7 @@ export default function Workbench() {
               <Empty
                 title={progress ? tr("正在更新榜单") : emptyTitle}
                 info={
+                  searchEmpty ? tr("输入框只筛选本地结果。回车查看实时报价，确认付费后才会搜索平台。") :
                   page === 'stars'
                     ? tr("点击内容旁的收藏图标，就能在这里找到。")
                     : query || topic
@@ -871,6 +927,8 @@ export default function Workbench() {
                 cta={
                   progress
                     ? undefined
+                    : searchEmpty
+                      ? tr("查看报价")
                     : query || topic
                       ? tr("恢复默认筛选")
                       : page === 'stars'
@@ -886,6 +944,7 @@ export default function Workbench() {
                                 : tr("添加关键词")
                 }
                 act={
+                  searchEmpty ? action :
                   query || topic
                     ? reset
                     : page === 'stars'
@@ -971,6 +1030,7 @@ export default function Workbench() {
       )}
       {panel === 'search' && (
         <SearchPanel
+          retryAt={(job) => retryTime(entries, job, now)}
           init={init}
           topic={query.trim() || topic}
           quote={quote}

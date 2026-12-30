@@ -95,6 +95,18 @@ export function priority(items: OutlierItem[]) {
       )
       .sort((a, b) => weight(b) - weight(a)),
   );
+  // Split scarce profile lookups across the reach distribution. A high view
+  // count is useful for ranking a post, but cannot identify a small account.
+  for (const rows of pools) {
+    if (rows.length < 3 || rows[0].platform === 'reddit') continue;
+    const middle = Math.ceil(rows.length / 2);
+    const high = rows.slice(0, middle), rest = rows.slice(middle);
+    rows.length = 0;
+    for (let i = 0; i < high.length; i++) {
+      rows.push(high[i]);
+      if (rest[i]) rows.push(rest[i]);
+    }
+  }
   const arranged: OutlierItem[] = [];
   for (let i = 0; i < Math.max(...pools.map((p) => p.length)); i++)
     for (const pool of pools) if (pool[i]) arranged.push(pool[i]);
@@ -106,6 +118,7 @@ type Settings = {
   keywords: string[];
   plan?: number;
   includeIndex?: boolean;
+  newest?: boolean;
   platform?: SocialPlatform | 'all';
   cap?: number;
   min?: number;
@@ -123,6 +136,7 @@ export async function scan({
   cap = 10000,
   min = 10,
   includeIndex = false,
+  newest = false,
   platform = 'all',
 }: Settings) {
   const { remaining, siteLimited } = await engine.available();
@@ -240,9 +254,12 @@ export async function scan({
     return result;
   }
   try {
-    const work = includeIndex
+    const work: RequestSpec[] = includeIndex
       ? rotating.map((target) => ({ job: 'x.index' as const, target }))
-      : rotating.flatMap((q) => selected.map((p) => ({ job: (p + '.search') as FreeJob, target: q })));
+      : rotating.flatMap((q) => selected.map((p) => ({
+          job: (p + '.search') as FreeJob, target: q,
+          ...(p === 'tiktok' && newest ? { newest: true as const } : {}),
+        })));
     await pool(work, async (task) => {
       const result = await fetchFree(task);
       if (result?.items?.length) {

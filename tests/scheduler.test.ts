@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Engine, RequestError, keySlot, scopeSlot, snapshot, wait } from '../lib/browser';
 import type { Entry, RequestSpec, Payload, OutlierItem } from '../lib/model';
-import { scan } from '../lib/radar';
+import { scan, priority } from '../lib/radar';
+import { quoteFromInspect, freeInput, approve, parseSpec } from '../lib/monid/client';
+import { alternative } from '../lib/continuation';
+import fixtures from '../docs/monid-v2-schemas.json';
+import paid from './fixtures/social-paid.json';
 import { budget, HOUR } from '../lib/quota';
 
 const scope = 'only-for-tests';
@@ -172,4 +176,61 @@ test('单平台选择限制搜索和补全。额度耗尽只返回未执行操�
     stopped = true;
     assert.equal((await scan(options)).skipped.length, 0);
   }
+});
+
+test('有限额度也覆盖中等播放量作者，最新发布与热门搜索独立缓存，付费接续保留排序', async t => {
+  const input = Array.from({length:6}, (_,i) => ({...video(String(i)), views: 900-i*100, postedAt:null}));
+  assert.deepEqual(priority(input).map(x => x.id), ['0','3','1','4','2','5']);
+  const hot = {job:'tiktok.search' as const, target:'recent'};
+  const fresh = parseSpec({...hot, newest:true});
+  assert.equal(freeInput(fresh).sortBy, 'date-posted');
+  assert.equal(freeInput(hot).sortBy, 'most-liked');
+  assert.throws(() => parseSpec({job:'xhs.search',target:'q',newest:true}));
+  const next = alternative({request:fresh})!.request;
+  assert.equal(next.newest, true);
+  const q = quoteFromInspect('tiktok.paid.search', paid['tiktok.paid.search']);
+  assert.throws(() => approve(next,{quote:q,confirmed:true,target:hot.target},q));
+  approve(next,{quote:q,confirmed:true,target:hot.target,newest:true},q);
+  let count=0;
+  const space='test-mode';
+  t.mock.method(sessionStorage,'getItem',(k:string)=>k===scopeSlot?space:'test-only');
+  const engine = new Engine(space, 'tab', () => {});
+  t.mock.method(globalThis, 'fetch', async () => {
+    count++;
+    return Response.json({state:'done',cost:0,payload:{items:[video(String(count))]}});
+  });
+  await engine.execute(hot);
+  await engine.execute(fresh);
+  assert.equal((await engine.execute(hot)).result.items![0].id,'1');
+  assert.equal((await engine.execute(fresh)).result.items![0].id,'2');
+  assert.equal(count,2);
+});
+
+test('供应商暂停只限同一接口，付费空页不占缓存，重查需要单独授权', async t => {
+  const space = 'test-charge';
+  t.mock.method(sessionStorage,'getItem',(k:string)=>k===scopeSlot?space:'test-only');
+  const engine = new Engine(space, 'tab', () => {});
+  const dy = {job:'douyin.search' as const,target:'one'};
+  const xhs = {job:'xhs.search' as const,target:'two'};
+  const confirm = (r: typeof dy | typeof xhs) => ({confirmed:true as const, target:r.target,
+    quote:quoteFromInspect(r.job, fixtures.find(v=>v.endpoint===(
+      r.job==='douyin.search'?'/douyin/billboard_low_fan_explosion':'/xiaohongshu/search'))!)});
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async()=>{
+    calls++;
+    return Response.json(calls===1?{state:'failed',http:503,error:'供应商容量不足，未取得搜索结果。',cost:0,retryAfter:3600}:
+      {state:'done',http:200,cost:1200,received:0,payload:{items:[]}});
+  });
+  await assert.rejects(engine.execute(dy,confirm(dy)),/容量不足.*0.0000.*重试/);
+  await assert.rejects(engine.execute(dy,confirm(dy)),/重试此接口/);
+  assert.equal((await engine.available()).remaining,50);
+  assert.match((await engine.execute(xhs,confirm(xhs))).notice!,/返回 0 条.*0.0012/);
+  assert.equal(await engine.cached(xhs),undefined);
+  await assert.rejects(engine.execute(xhs),/单独确认付费/);
+  assert.equal(calls,2);
+  assert.match((await engine.execute(xhs,confirm(xhs))).notice!,/返回 0 条/);
+  assert.equal(calls,3);
+  const { entries } = await snapshot(space);
+  assert.equal(entries.reduce((cost, e)=>cost+(e.cost??0),0),2400);
+  assert.equal(entries.filter(e=>e.retryAt).length,1);
 });

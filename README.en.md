@@ -50,6 +50,8 @@ Suppose you're making a video about AI filmmaking. Click **+** next to **Keyword
 
 Click **Show excluded · No quota used** above the list to see which posts went over the follower limit, fell below the minimum ratio, or missed both. Each post has its own explanation. If none qualify, all appear automatically. **Back to results** restores your view. This also works on saved scans without fetching again. [View the excluded posts list (offline demo)](./docs/guide/en-excluded.png)
 
+**Looking for smaller creators?** Check the lowest known follower count and how many posts are within your cap. Choose **Show only creators within cap** to include those below the ratio threshold. Changing the ratio filters saved results at no cost. If everyone is above the cap, try a more specific keyword. When available, the X public index can search the last seven days and TikTok can search by newest. These actions use free calls and may still return large accounts.
+
 ### 3. Read the opening and follow-up
 
 The first demo video has 238,080 views and 1,860 followers. Dividing views by followers gives **128.0×**. Open the row. The hook promises a martial arts film from a single painting. Try writing your own opening as an outcome plus a constraint, followed by a visible first step.
@@ -76,8 +78,10 @@ Translation runs on the device with no additional translation API charge. Unsupp
 | --- | --- |
 | Free scan | Only verified $0 endpoints for TikTok, YouTube and Reddit. Profiles, captions and comments also consume calls. [Free catalog](https://monid.ai/tools/sft) |
 | X posts | Limited public index only after a $0 check. Advanced searches, individual posts, articles and extended replies require separate quotes |
-| Douyin | **Douyin chart** covers the last 24 hours. Video details and transcripts require separate confirmations |
+| Douyin | **Douyin chart** covers 24 hours. **Search Douyin videos** uses a separate paid keyword search with no follower cap. Missing metrics display as `N/A`. Confirm details and transcripts separately |
 | RedNote | **Find notes** shows likes, saves and comments. Without views, ratios are unavailable. Preserve URL parameters |
+
+On Douyin or RedNote, enter a keyword and press Enter to check the price. An empty local list only reflects saved content. If the provider is at capacity, wait until the indicated time or choose a different search. The app never switches to another paid route on its own. Empty paid pages are not cached. The previous list stays available and a new run requires confirmation.
 
 Select **Review costs** to check the endpoint, price, call count and maximum cost. Only **Confirm & pay** submits a paid request. Price changes halt execution. Empty results can still cost money, so check the ledger.
 

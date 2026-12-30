@@ -115,11 +115,16 @@ function Mark({ item: r, action: a, large = false }: { item: Item; action: Actio
   );
 }
 export function FilterSummary({
-  total, count, counts, reviewing, toggle, relaxTo, loosen,
+  total, count, counts, reviewing, toggle, relaxTo, loosen, within, minimum, cap, small, toggleSmall,
 }: {
   total: number;
   count: number;
   counts: ReturnType<typeof filterFeed>['counts'];
+  within: number;
+  minimum: number | null;
+  cap: number;
+  small: boolean;
+  toggleSmall: () => void;
   reviewing: boolean;
   toggle: () => void;
   relaxTo: number | null;
@@ -136,26 +141,39 @@ export function FilterSummary({
       <div className="filter-report">
         <ListFilter size={16} aria-hidden="true" />
         <strong role="status">
-          {all ? tr('全部 {0} 条未达标，已列出原始结果', total)
+          {small ? tr('只看粉丝上限内的 {0} 条，不限制倍数', within)
+            : all ? tr('全部 {0} 条未达标，已列出原始结果', total)
             : reviewing ? tr('正在查看 {0} 条未达标内容', count)
             : tr('共 {0} 条，{1} 条未达标', total, count)}
         </strong>
         <span>{tr('粉丝数已知 {0}/{1}', counts.known, total)}</span>
-        <span className="filter-breakdown">{breakdown}</span>
+        {breakdown && <span className="filter-breakdown">{breakdown}</span>}
+        <span className="filter-insight">
+          <b>{tr('已知粉丝数不超过 {0} 的内容有 {1} 条。', fmt(cap), within)}</b>
+          {minimum != null && tr('最低 {0} 粉。', fmt(minimum))}
+          {within === 0 && tr("调整倍数只会重筛这批内容，不会更换作者。")}
+        </span>
       </div>
-      {!all ? (
-        <button type="button" aria-controls="results" className="filter-toggle" onClick={toggle}>
-          {reviewing ? (
-            <><ArrowLeft size={14} />{tr("返回筛选结果")}</>
-          ) : (
-            <>{tr("查看未达标 · 不耗额度")}<ArrowRight size={14} /></>
-          )}
-        </button>
-      ) : relaxTo != null ? (
-        <button type="button" className="filter-toggle" onClick={() => loosen(relaxTo)}>
-          {tr('放宽到 {0} 倍', relaxTo)}
-        </button>
-      ) : null}
+      <div className="filter-actions">
+        {within > 0 && (within < total || !all) && (
+          <button type="button" aria-controls="results" className="filter-toggle" onClick={toggleSmall}>
+            {small ? tr("退出低粉视图") : tr("只看粉丝上限内")}
+          </button>
+        )}
+        {small || !count ? null : !all ? (
+          <button type="button" aria-controls="results" className="filter-toggle" onClick={toggle}>
+            {reviewing ? (
+              <><ArrowLeft size={14} />{tr("返回筛选结果")}</>
+            ) : (
+              <>{tr("查看未达标 · 不耗额度")}<ArrowRight size={14} /></>
+            )}
+          </button>
+        ) : relaxTo != null ? (
+          <button type="button" className="filter-toggle" onClick={() => loosen(relaxTo)}>
+            {tr('放宽到 {0} 倍', relaxTo)}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

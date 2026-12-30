@@ -5,6 +5,8 @@ import {
   isPaid,
   socialOriginal,
   localDay,
+  stamp,
+  usd,
   type Entry,
   type Scan,
   type Payload,
@@ -97,17 +99,23 @@ function cacheKey(scope: string, s: RequestSpec) {
     target = target.match(/\/video\/(\d+)/)?.[1] || target;
   if (kind === 'reddit.comments' || kind === 'reddit.post')
     target = target.match(/\/comments\/([a-z0-9]+)/i)?.[1] || target.replace(/^t3_/, '');
-  return JSON.stringify([scope, kind, target, clearDaily ? localDay() : '']);
+  return JSON.stringify([scope, kind, target, clearDaily ? localDay() : '', ...(s.newest ? ['newest'] : [])]);
 }
 async function getCache(scope: string, s: RequestSpec) {
   const store = await db();
   const key = cacheKey(scope, s);
   const hit = await store.get('cache', key);
-  if (hit && hit.expires > Date.now()) return hit.data;
+  // An empty paid page from an earlier version must not mask a new search all day.
+  if (hit && hit.expires > Date.now() && !(isPaid(s.job) && s.job.endsWith('.search') && hit.data.items?.length === 0))
+    return hit.data;
   if (hit) await store.delete('cache', key);
 }
+export function retryTime(entries: Entry[], job: RequestSpec['job'], now = Date.now()) {
+  return entries.reduce((time, b) => b.job === job && b.retryAt && b.retryAt > now
+    ? Math.max(time, b.retryAt) : time, 0);
+}
 export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-export type Call = { result: Payload; cached: boolean; received?: number };
+export type Call = { result: Payload; cached: boolean; received?: number; notice?: string };
 export class Engine {
   constructor(
     public scope: string,
@@ -164,7 +172,7 @@ export class Engine {
         (original.scope !== this.scope ||
           original.job !== s.job ||
           original.target !== s.target ||
-          original.take !== s.take)
+          original.take !== s.take || original.newest !== s.newest)
       )
         throw new RequestError(tr("原任务不匹配。"), 409);
       if (!original) {
@@ -206,6 +214,8 @@ export class Engine {
         ) {
           throw new RequestError(tr("相同请求尚未核清，请先在费用账单中查看。"), 409);
         }
+        const retry = retryTime(all, s.job);
+        if (retry) throw new RequestError(tr("请在 {0} 后重试此接口。", stamp(retry)), 503);
         if (!isPaid(s.job)) {
           const usage = budget(all);
           if (!usage.remaining)
@@ -216,7 +226,7 @@ export class Engine {
           all.some(
             (b) =>
               b.job === s.job &&
-              b.target === s.target &&
+              b.target === s.target && b.newest === s.newest &&
               b.state === 'failed' &&
               Date.now() - b.at < 15 * 60 * 1000,
           )
@@ -255,7 +265,10 @@ export class Engine {
       e.duration = Date.now() - e.at;
       e.state = r.state;
       e.cost = r.cost;
-      e.error = r.error;
+      const emptySearch = isPaid(s.job) && s.job.endsWith('.search') &&
+        r.state === 'done' && r.payload?.items?.length === 0;
+      e.error = r.error || (emptySearch ? '本次搜索返回 0 条，已保留原列表。' : undefined);
+      if (isPaid(s.job) && r.retryAfter) e.retryAt = Date.now() + r.retryAfter * 1000;
       e.runId = r.runId ?? e.runId;
       e.quota = r.quota && Object.keys(r.quota).length ? r.quota : e.quota;
       if (r.http === 429 || r.rateLimited)
@@ -267,19 +280,27 @@ export class Engine {
       e.received = r.received;
       e.endpoint = r.endpoint ?? e.endpoint;
       await this.record(e);
-      if (r.state !== 'done' || !r.payload)
+      if (r.state !== 'done' || !r.payload || emptySearch) {
+        const error = tr(e.error || "仍在处理中，请稍后从账单查询原任务。");
+        const charge = isPaid(s.job) ? tr(" 本次费用 {0}。", usd(e.cost)) : '';
+        const pause = e.retryAt ? tr("请在 {0} 后重试此接口。", stamp(e.retryAt)) : '';
+        // Empty pages still count toward the bill. Let a confirmed batch
+        // continue with the other keywords without caching this page.
+        if (emptySearch && r.payload)
+          return { result: r.payload, cached: false, received: 0, notice: error + charge };
         throw new RequestError(
-          r.error || tr("仍在处理中，请稍后从账单查询原任务。"), r.http || 0, e.quota,
+          error + charge + pause, r.http || 0, e.quota,
           !original && !isPaid(s.job) && !e.quota?.siteLimited &&
             (r.state === 'rejected' || r.state === 'failed') && (r.http === 429 || !!r.rateLimited),
         );
+      }
       const key = cacheKey(this.scope, s);
       await (
         await db()
       ).put('cache', {
         key,
         data: r.payload,
-        expires: Date.now() + (!isPaid(s.job) && s.job.endsWith('.search') ? HOUR : DAY),
+        expires: Date.now() + (!isPaid(s.job) && (s.job.endsWith('.search') || s.job === 'x.index') ? HOUR : DAY),
       });
       return { result: clip(r.payload), cached: false, received: r.received };
     };

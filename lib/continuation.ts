@@ -31,5 +31,5 @@ export function alternative({ request, row }: Unfinished): Alternative | undefin
   }
   if (job === 'reddit.paid.post' || job === 'reddit.paid.comments')
     target = (row?.id || target).replace(/^t3_/, '');
-  return { request: { job, target }, row };
+  return { request: { job, target, ...(request.newest ? { newest: true as const } : {}) }, row };
 }

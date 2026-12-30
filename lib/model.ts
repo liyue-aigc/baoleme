@@ -51,6 +51,7 @@ export const labels = {
   get 'x.replies'() { return tr("公开回复"); },
   get 'douyin.search'() { return tr("低粉爆款榜"); },
   get 'douyin.transcript'() { return tr("视频转写"); },
+  get 'douyin.keyword.search'() { return tr("抖音视频关键词搜索"); },
   get 'douyin.video'() { return tr("视频详情"); },
   get 'xhs.search'() { return tr("笔记搜索"); },
   get 'xhs.profile'() { return tr("作者主页"); },
@@ -142,8 +143,8 @@ export type Quote = {
   per: 'page' | 'item';
   approx: number | null;
 };
-export type RequestSpec = { job: Job; target: string; take?: number };
-export type Consent = { quote: Quote; confirmed: true; target: string; take?: number };
+export type RequestSpec = { job: Job; target: string; take?: number; newest?: true };
+export type Consent = { quote: Quote; confirmed: true; target: string; take?: number; newest?: true };
 export type QuotaHeaders = { limit?: number; remaining?: number; reset?: number; retryAfter?: number; siteLimited?: boolean };
 export type RunResult = {
   runId?: string;
@@ -156,6 +157,7 @@ export type RunResult = {
   duration?: number;
   quota?: QuotaHeaders;
   rateLimited?: boolean;
+  retryAfter?: number;
   received?: number;
 };
 export type Entry = RequestSpec & {
@@ -172,6 +174,7 @@ export type Entry = RequestSpec & {
   scope: string;
   received?: number;
   chargedSlot?: boolean;
+  retryAt?: number;
 };
 export type Scan = {
   id: string;

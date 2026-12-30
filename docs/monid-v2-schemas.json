@@ -1040,5 +1040,135 @@
         ]
       }
     }
+  },
+  {
+    "provider": "anyapi",
+    "endpoint": "/douyin.search_videos",
+    "price": {
+      "type": "PER_UNIT_MATRIX",
+      "amount": {
+        "value": 0.012,
+        "currency": "USD"
+      },
+      "selectors": [
+        {
+          "label": "Route",
+          "key": "route",
+          "in": "body"
+        }
+      ],
+      "variants": [
+        {
+          "when": {
+            "route": "tikhub"
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.012,
+              "currency": "USD"
+            }
+          }
+        },
+        {
+          "when": {
+            "route": false
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.012,
+              "currency": "USD"
+            }
+          }
+        }
+      ]
+    },
+    "tags": [
+      "no-markup"
+    ],
+    "metrics": {
+      "status": "stable"
+    },
+    "input": {
+      "body": {
+        "properties": {
+          "cursor": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "minimum": 0
+          },
+          "duration": {
+            "type": "string",
+            "enum": [
+              "0",
+              "0-1",
+              "1-5",
+              "5-10000"
+            ]
+          },
+          "pages": {
+            "maximum": 10,
+            "type": "integer",
+            "minimum": 1
+          },
+          "route": {
+            "type": "string",
+            "enum": [
+              "tikhub"
+            ]
+          },
+          "preferQuality": {
+            "type": "string",
+            "enum": [
+              "best_value",
+              "best_quality"
+            ]
+          },
+          "searchId": {
+            "type": "string"
+          },
+          "backtrace": {
+            "type": "string"
+          },
+          "query": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "relevance",
+              "most-liked",
+              "date-posted"
+            ]
+          },
+          "max_cost_usd": {
+            "type": "number"
+          },
+          "publishedWithin": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "enum": [
+              0,
+              1,
+              7,
+              180,
+              "0",
+              "1",
+              "7",
+              "180"
+            ]
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
   }
 ]
